@@ -62,9 +62,36 @@ class Gpu:
     def free_mem(self) -> float:
         return self.model.mem - self.used_mem
 
+    @property
+    def used_slices(self) -> int:
+        return sum(a.slices for a in self.allocs.values())
+
+    @property
+    def demand_sum(self) -> float:
+        return sum(a.share for a in self.allocs.values())
+
+    @property
+    def held_fraction(self) -> float:
+        """这张卡被占用的比例（用于利用率统计）。"""
+        if not self.allocs:
+            return 0.0
+        m = self.mode
+        if m == "exclusive":
+            return 1.0
+        if m == "mig":
+            return self.used_slices / 7
+        return min(1.0, self.demand_sum)
 
 
+def mig_slice_mem(model: GpuModel, n_slices_total: int = 7) -> float:
+    """每个 MIG 切片的显存（1g.10gb @ 80G：显存按 8 份切，7 份可用）。"""
+    return model.mem / (n_slices_total + 1)
 
 
-
-
+def mig_slices_needed(model: GpuModel, mem: float, demand: float, n_slices_total: int = 7) -> int | None:
+    """任务需要的切片数，向上取整到合法规格；装不下返回 None。"""
+    need = max(math.ceil(mem / mig_slice_mem(model, n_slices_total) - 1e-9), math.ceil(demand * n_slices_total - 1e-9), 1)
+    for p in MIG_PROFILES:
+        if p >= need:
+            return p
+    return None
