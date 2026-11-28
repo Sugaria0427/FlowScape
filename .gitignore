@@ -1,2 +1,18 @@
 GEMINI.md
 .agents/
+# 本地工具与会话
+.claude/
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# C 构建产物
+daemon/build/
+# 前端
+web/node_modules/
+web/dist/
+# 运行时产物
+run/
+results/
+*.log
