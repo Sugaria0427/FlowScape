@@ -231,8 +231,24 @@ MAX_PREEMPT = 3  # 单任务抢占次数上限
 KILL_GRACE_S = 5.0
 
 
+def victim_eligible(v: JobInfo) -> bool:
+    return (v.status == Status.RUNNING and v.phase != Phase.PREEMPTING and v.preemptible
+            and v.run_elapsed >= MIN_RUN_S and v.preempt_count < MAX_PREEMPT)
 
 
+def victim_cost(v: JobInfo, cluster: "Cluster") -> dict:
+    """抢占代价（卡·秒）：丢失的进度 + 保存耗时 + 重新启动/恢复耗时。"""
+    w = max(v.hold_weight, 1e-6)
+    if v.checkpointable:
+        lost = v.ckpt_age
+        save = cluster.save_time(v.mem)
+    else:
+        lost = v.run_elapsed  # 没有 checkpoint：之前的进度全部作废
+        save = KILL_GRACE_S
+    restore = v.startup_s + (cluster.restore_time(v.mem) if v.checkpointable else 0.0)
+    total = w * (lost + save + restore)
+    return {"lost_s": round(lost, 1), "save_s": round(save, 1), "restore_s": round(restore, 1),
+            "gpu_weight": round(w, 3), "cost_gpu_s": round(total, 1), "killed": not v.checkpointable}
 
 
 class PreemptPolicy:
