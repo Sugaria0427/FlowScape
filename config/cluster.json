@@ -1,0 +1,30 @@
+{
+  "_comment": "虚拟 GPU 集群配置。数值为参考公开规格的量级近似，见 docs/assumptions.md",
+  "gpu_models": {
+    "H100-80G": {"mem": 80, "speed": 3.0, "mig": true,  "mps": true, "nvlink": true,  "arch": 90, "tier": 5},
+    "A100-80G": {"mem": 80, "speed": 1.8, "mig": true,  "mps": true, "nvlink": true,  "arch": 80, "tier": 4},
+    "A100-40G": {"mem": 40, "speed": 1.6, "mig": true,  "mps": true, "nvlink": true,  "arch": 80, "tier": 3},
+    "V100-32G": {"mem": 32, "speed": 1.0, "mig": false, "mps": true, "nvlink": true,  "arch": 70, "tier": 2},
+    "RTX4090":  {"mem": 24, "speed": 1.4, "mig": false, "mps": true, "nvlink": false, "arch": 89, "tier": 2},
+    "RTX3090":  {"mem": 24, "speed": 0.9, "mig": false, "mps": true, "nvlink": false, "arch": 86, "tier": 1}
+  },
+  "type_speedup": {
+    "_comment": "任务类型在各型号上相对 speed 的额外系数（大模型训练在 H100 上受益更多，小调试任务吃不满大卡）",
+    "train_dist": {"H100-80G": 1.25, "A100-80G": 1.1, "RTX4090": 0.8, "RTX3090": 0.8},
+    "ddl":        {"H100-80G": 1.15},
+    "debug":      {"H100-80G": 0.6, "A100-80G": 0.7, "A100-40G": 0.75}
+  },
+  "interconnect": {"nvlink": 1.0, "pcie": 0.85, "ib": 0.7, "eth": 0.5},
+  "mig_slices": 7,
+  "mps_interference": 0.88,
+  "storage_bw_gbs": 1.5,
+  "restore_overhead_s": 45,
+  "nodes": [
+    {"name": "node1", "inter": "ib",  "model": "H100-80G", "count": 8, "nvlink_domain": 8},
+    {"name": "node2", "inter": "ib",  "model": "A100-80G", "count": 8, "nvlink_domain": 4},
+    {"name": "node3", "inter": "ib",  "model": "A100-40G", "count": 8, "nvlink_domain": 4},
+    {"name": "node4", "inter": "eth", "model": "V100-32G", "count": 4, "nvlink_domain": 4},
+    {"name": "node5", "inter": "eth", "model": "RTX4090",  "count": 8, "nvlink_domain": 0},
+    {"name": "node6", "inter": "eth", "model": "RTX3090",  "count": 4, "nvlink_domain": 0}
+  ]
+}

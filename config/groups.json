@@ -1,0 +1,56 @@
+{
+  "_comment": "课题组画像与任务类型。work 单位为 V100·秒（在单张 V100 上独占运行所需秒数；多卡任务为按 gang 同步运行的墙钟秒数）",
+  "job_types": {
+    "debug": {
+      "label": "调试/交互", "gpus": [[1, 1.0]], "mem": [4, 16], "work": [300, 2400],
+      "demand": 0.3, "checkpointable": false, "preemptible": false, "shareable": true,
+      "reports_progress": false, "startup_s": 30, "ckpt_interval_s": 0, "priority": 2, "need_nvlink": false
+    },
+    "inference": {
+      "label": "推理/评测", "gpus": [[1, 1.0]], "mem": [8, 40], "work": [600, 5400],
+      "demand": 0.6, "checkpointable": false, "preemptible": true, "shareable": true,
+      "reports_progress": false, "startup_s": 60, "ckpt_interval_s": 0, "priority": 1, "need_nvlink": false
+    },
+    "train": {
+      "label": "单机训练", "gpus": [[1, 0.7], [2, 0.3]], "mem": [12, 40], "work": [3600, 43200],
+      "demand": 1.0, "checkpointable": true, "preemptible": true, "shareable": false,
+      "reports_progress": true, "startup_s": 120, "ckpt_interval_s": 1800, "priority": 1, "need_nvlink": false
+    },
+    "train_dist": {
+      "label": "多卡分布式训练", "gpus": [[4, 0.6], [8, 0.4]], "mem": [24, 80], "work": [14400, 172800],
+      "demand": 1.0, "checkpointable": true, "preemptible": true, "shareable": false,
+      "reports_progress": true, "startup_s": 300, "ckpt_interval_s": 3600, "priority": 1, "need_nvlink": true
+    },
+    "ddl": {
+      "label": "DDL 冲刺", "gpus": [[1, 0.5], [2, 0.3], [4, 0.2]], "mem": [16, 60], "work": [3600, 28800],
+      "demand": 1.0, "checkpointable": true, "preemptible": false, "shareable": false,
+      "reports_progress": true, "startup_s": 120, "ckpt_interval_s": 1800, "priority": 3, "need_nvlink": false,
+      "deadline_slack": [1.6, 3.0]
+    }
+  },
+  "diurnal": {
+    "day":   [0.3, 0.2, 0.2, 0.2, 0.2, 0.3, 0.5, 0.8, 1.2, 1.5, 1.6, 1.5, 1.2, 1.4, 1.6, 1.6, 1.5, 1.3, 1.1, 1.0, 0.9, 0.8, 0.6, 0.4],
+    "night": [1.6, 1.6, 1.5, 1.4, 1.2, 0.9, 0.6, 0.4, 0.3, 0.3, 0.4, 0.5, 0.6, 0.6, 0.6, 0.7, 0.8, 0.9, 1.1, 1.3, 1.4, 1.5, 1.6, 1.6],
+    "flat":  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+  },
+  "groups": [
+    {"id": "nlp",  "name": "NLP 大模型组", "weight": 30, "users": 6,  "rate_per_h": 0.9,
+     "mix": {"train_dist": 0.45, "train": 0.25, "inference": 0.2, "debug": 0.1},
+     "diurnal": "flat", "est_bias": [0.9, 0.35], "split_prob": 0.0},
+    {"id": "cv",   "name": "CV 视觉组",   "weight": 25, "users": 8,  "rate_per_h": 2.2,
+     "mix": {"train": 0.5, "train_dist": 0.12, "inference": 0.18, "debug": 0.2},
+     "diurnal": "day", "est_bias": [0.7, 0.3], "split_prob": 0.1},
+    {"id": "sys",  "name": "系统组",      "weight": 10, "users": 5,  "rate_per_h": 5.0,
+     "mix": {"debug": 0.6, "inference": 0.3, "train": 0.1},
+     "diurnal": "day", "est_bias": [0.5, 0.25], "split_prob": 0.0},
+    {"id": "ug",   "name": "本科课设组",  "weight": 5,  "users": 30, "rate_per_h": 3.0,
+     "mix": {"debug": 0.5, "train": 0.4, "inference": 0.1},
+     "diurnal": "day", "est_bias": [1.2, 0.6], "split_prob": 0.3},
+    {"id": "conf", "name": "投会议组",    "weight": 15, "users": 5,  "rate_per_h": 0.8,
+     "mix": {"ddl": 0.6, "train": 0.2, "debug": 0.2},
+     "diurnal": "day", "est_bias": [0.6, 0.3], "split_prob": 0.0},
+    {"id": "rl",   "name": "夜猫子强化学习组", "weight": 15, "users": 4, "rate_per_h": 1.6,
+     "mix": {"train": 0.6, "train_dist": 0.1, "debug": 0.3},
+     "diurnal": "night", "est_bias": [0.8, 0.35], "split_prob": 0.0}
+  ]
+}
