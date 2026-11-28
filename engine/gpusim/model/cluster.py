@@ -120,4 +120,9 @@ class Cluster:
             best = max(best, r)
         return best
 
+    def save_time(self, mem: float) -> float:
+        """保存 checkpoint 的耗时（各卡并行写，按单卡显存 / 存储带宽）。"""
+        return mem / self.storage_bw
 
+    def restore_time(self, mem: float) -> float:
+        return mem / self.storage_bw + self.restore_overhead
