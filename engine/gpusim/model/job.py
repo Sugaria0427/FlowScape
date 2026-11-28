@@ -189,5 +189,33 @@ class JobInfo:
         ref = s.last_ckpt_time if s.last_ckpt_time is not None and s.last_ckpt_time >= (s.run_start or 0) else s.run_start
         return self._now - (ref or self._now)
 
+    @property
+    def reported_progress(self) -> float | None:
+        """训练任务周期性上报的进度（0~1，带噪声）；其他任务不上报。"""
+        s = self._s
+        if not s.spec.reports_progress or s.spec.work <= 0:
+            return None
+        p = s.progress_at(self._now) / s.spec.work
+        if p <= 0:
+            return 0.0
+        bucket = int(self._now // 300)
+        return max(0.0, min(0.999, p * (1 + _noise(s.spec.id, bucket))))
 
+    @property
+    def est_remaining(self) -> float:
+        """调度器估计的剩余墙钟时间：有进度上报时按进度外推，否则按 walltime 上限。"""
+        s = self._s
+        if s.status != Status.RUNNING:
+            return self.walltime
+        wall_left = max(0.0, self.walltime - self.run_elapsed)
+        rp = self.reported_progress
+        if rp is not None and s.productive_start is not None:
+            # 按本次运行的进度增量外推（恢复点 p0 是用户日志里能看到的"从第几轮继续"）
+            gained = rp - s.run_p0
+            elapsed = self._now - s.productive_start
+            if gained > 0.01 and elapsed > 0:
+                return min(elapsed * (1 - rp) / gained, wall_left)
+        return wall_left
 
+    def __repr__(self) -> str:
+        return f"JobInfo(#{self.id} {self.group}/{self.type} x{self.gpu_count} {self.status.value})"
