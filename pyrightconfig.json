@@ -1,0 +1,9 @@
+{
+  "executionEnvironments": [
+    {"root": "engine", "extraPaths": ["engine", "engine/tests"]},
+    {"root": "gateway", "extraPaths": ["gateway", "engine"]}
+  ],
+  "venvPath": "engine",
+  "venv": ".venv",
+  "reportMissingModuleSource": false
+}

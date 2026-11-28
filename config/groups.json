@@ -17,7 +17,7 @@
       "reports_progress": true, "startup_s": 120, "ckpt_interval_s": 1800, "priority": 1, "need_nvlink": false
     },
     "train_dist": {
-      "label": "多卡分布式训练", "gpus": [[4, 0.6], [8, 0.4]], "mem": [24, 80], "work": [14400, 172800],
+      "label": "多卡分布式训练", "gpus": [[4, 0.6], [8, 0.4]], "mem": [24, 80], "work": [7200, 86400],
       "demand": 1.0, "checkpointable": true, "preemptible": true, "shareable": false,
       "reports_progress": true, "startup_s": 300, "ckpt_interval_s": 3600, "priority": 1, "need_nvlink": true
     },
@@ -34,11 +34,11 @@
     "flat":  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
   },
   "groups": [
-    {"id": "nlp",  "name": "NLP 大模型组", "weight": 30, "users": 6,  "rate_per_h": 0.9,
+    {"id": "nlp",  "name": "NLP 大模型组", "weight": 30, "users": 6,  "rate_per_h": 1.1,
      "mix": {"train_dist": 0.45, "train": 0.25, "inference": 0.2, "debug": 0.1},
      "diurnal": "flat", "est_bias": [0.9, 0.35], "split_prob": 0.0},
-    {"id": "cv",   "name": "CV 视觉组",   "weight": 25, "users": 8,  "rate_per_h": 2.2,
-     "mix": {"train": 0.5, "train_dist": 0.12, "inference": 0.18, "debug": 0.2},
+    {"id": "cv",   "name": "CV 视觉组",   "weight": 25, "users": 8,  "rate_per_h": 2.8,
+     "mix": {"train": 0.56, "train_dist": 0.06, "inference": 0.18, "debug": 0.2},
      "diurnal": "day", "est_bias": [0.7, 0.3], "split_prob": 0.1},
     {"id": "sys",  "name": "系统组",      "weight": 10, "users": 5,  "rate_per_h": 5.0,
      "mix": {"debug": 0.6, "inference": 0.3, "train": 0.1},
@@ -49,7 +49,7 @@
     {"id": "conf", "name": "投会议组",    "weight": 15, "users": 5,  "rate_per_h": 0.8,
      "mix": {"ddl": 0.6, "train": 0.2, "debug": 0.2},
      "diurnal": "day", "est_bias": [0.6, 0.3], "split_prob": 0.0},
-    {"id": "rl",   "name": "夜猫子强化学习组", "weight": 15, "users": 4, "rate_per_h": 1.6,
+    {"id": "rl",   "name": "夜猫子强化学习组", "weight": 15, "users": 4, "rate_per_h": 2.0,
      "mix": {"train": 0.6, "train_dist": 0.1, "debug": 0.3},
      "diurnal": "night", "est_bias": [0.8, 0.35], "split_prob": 0.0}
   ]

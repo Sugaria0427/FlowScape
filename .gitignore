@@ -16,3 +16,5 @@ web/dist/
 run/
 results/
 *.log
+# 临时脚本
+engine/scratch_*.py
