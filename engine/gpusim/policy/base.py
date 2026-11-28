@@ -64,14 +64,59 @@ class SchedulerView:
 class GpuSlot:
     __slots__ = ("id", "node", "domain", "model", "healthy", "free_mem", "allocs", "reserved_for")
 
+    def __init__(self, g, reserved_for):
+        self.id = g.id
+        self.node = g.node
+        self.domain = g.domain
+        self.model = g.model
+        self.healthy = g.healthy
+        self.free_mem = g.free_mem
+        self.allocs: dict[int, Alloc] = dict(g.allocs)
+        self.reserved_for = reserved_for
 
+    def clone(self) -> "GpuSlot":
+        c = object.__new__(GpuSlot)
+        for k in GpuSlot.__slots__:
+            setattr(c, k, getattr(self, k))
+        c.allocs = dict(self.allocs)
+        return c
 
+    @property
+    def mode(self) -> str:
+        return next(iter(self.allocs.values())).mode if self.allocs else "idle"
 
+    @property
+    def used_slices(self) -> int:
+        return sum(a.slices for a in self.allocs.values())
 
+    @property
+    def demand_sum(self) -> float:
+        return sum(a.share for a in self.allocs.values())
 
+    def usable_by(self, job_id: int) -> bool:
+        return self.healthy and (self.reserved_for is None or self.reserved_for == job_id)
 
+    def exclusive_ok(self, job: JobInfo) -> bool:
+        return self.usable_by(job.id) and not self.allocs and self.model.mem >= job.mem
 
+    def mig_ok(self, job: JobInfo, total_slices: int = 7) -> int | None:
+        """能以 MIG 切片放下则返回切片数。"""
+        if not (job.shareable and self.model.mig and self.usable_by(job.id)):
+            return None
+        if self.allocs and self.mode != "mig":
+            return None
+        n = mig_slices_needed(self.model, job.mem, job.demand, total_slices)
+        if n is None or self.used_slices + n > total_slices:
+            return None
+        return n
 
+    def mps_ok(self, job: JobInfo, max_tenants: int = 4, max_demand: float = 1.2) -> bool:
+        if not (job.shareable and self.model.mps and self.usable_by(job.id)):
+            return False
+        if self.allocs and self.mode != "mps":
+            return False
+        return (self.free_mem >= job.mem and len(self.allocs) < max_tenants
+                and self.demand_sum + job.demand <= max_demand)
 
 
 @dataclass
@@ -92,12 +137,41 @@ class Placement:
 class FreeState:
     """调度一轮内的资源快照：放置策略在上面试放，调度器逐个提交。"""
 
+    def __init__(self, view: SchedulerView | None = None, _slots=None):
+        if _slots is not None:
+            self.slots = _slots
+            return
+        now = view.now
+        res = {gid: jid for gid, (jid, until) in view.reservations.items() if until > now}
+        self.slots: dict[str, GpuSlot] = {g.id: GpuSlot(g, res.get(g.id)) for g in view.cluster.gpu_list}
 
+    def copy(self) -> "FreeState":
+        return FreeState(_slots={k: s.clone() for k, s in self.slots.items()})
 
+    def exclusive_free(self, job: JobInfo | None = None) -> list[GpuSlot]:
+        if job is None:
+            return [s for s in self.slots.values() if s.healthy and not s.allocs and s.reserved_for is None]
+        return [s for s in self.slots.values() if s.exclusive_ok(job)]
 
+    def has_room(self) -> bool:
+        return any(s.healthy and (not s.allocs or s.mode != "exclusive") for s in self.slots.values())
 
+    def apply(self, pl: Placement, job: JobInfo) -> None:
+        for gid in pl.gpus:
+            s = self.slots[gid]
+            share = 1.0 if pl.mode == "exclusive" else (pl.slices / 7 if pl.mode == "mig" else job.demand)
+            s.allocs[job.id] = Alloc(job.id, job.mem, pl.mode, share, pl.slices)
+            s.free_mem -= job.mem
 
+    def release(self, job_id: int) -> None:
+        for s in self.slots.values():
+            a = s.allocs.pop(job_id, None)
+            if a is not None:
+                s.free_mem += a.mem
 
+    def reserve(self, gpu_ids: list[str], job_id: int) -> None:
+        for gid in gpu_ids:
+            self.slots[gid].reserved_for = job_id
 
 
 # ---------------------------------------------------------------- 策略接口
