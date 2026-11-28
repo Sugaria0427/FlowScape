@@ -70,10 +70,54 @@ class Cluster:
         return sum(g.model.speed for g in self.healthy_gpus())
 
     # ---------- 速率 ----------
+    def speedup(self, job_type: str, model: str) -> float:
+        return self.type_speedup.get(job_type, {}).get(model, 1.0)
 
+    def link_kind(self, gpu_ids: list[str]) -> str:
+        """多卡任务的互联方式：nvlink / pcie / ib / eth / local（单卡）。"""
+        if len(gpu_ids) <= 1:
+            return "local"
+        gs = [self.gpus[i] for i in gpu_ids]
+        nodes = {g.node for g in gs}
+        if len(nodes) == 1:
+            domains = {g.domain for g in gs}
+            if len(domains) == 1 and None not in domains:
+                return "nvlink"
+            return "pcie"
+        inters = {self.node_of(n).inter for n in nodes}
+        return "eth" if "eth" in inters else "ib"
 
+    def link_factor(self, gpu_ids: list[str]) -> float:
+        kind = self.link_kind(gpu_ids)
+        return 1.0 if kind == "local" else self.interconnect[kind]
 
+    def share_factor(self, gpu: Gpu, alloc: Alloc, demand: float) -> float:
+        """共享同一张卡时，相对于该任务独占时的速度比例。"""
+        if alloc.mode == "exclusive":
+            return 1.0
+        if alloc.mode == "mig":
+            return min(1.0, (alloc.slices / self.mig_slices_total) / max(demand, 1e-9))
+        # mps：总需求超过 1 时按比例分摊，另有同卡干扰
+        total = gpu.demand_sum
+        n = len(gpu.allocs)
+        return min(1.0, 1.0 / max(total, 1e-9)) * (self.mps_interference ** (n - 1))
 
+    def job_rate(self, job_type: str, demand: float, job_id: int, gpu_ids: list[str]) -> float:
+        per_gpu = []
+        for gid in gpu_ids:
+            g = self.gpus[gid]
+            a = g.allocs[job_id]
+            per_gpu.append(g.model.speed * self.speedup(job_type, g.model.name) * self.share_factor(g, a, demand))
+        return min(per_gpu) * self.link_factor(gpu_ids)
 
+    def ideal_rate(self, job_type: str, gpu_count: int) -> float:
+        """该任务在最理想放置下（最快型号 + 同 NVLink 域）的速率，用于算 slowdown。"""
+        best = 0.0
+        for m in self.models.values():
+            r = m.speed * self.speedup(job_type, m.name)
+            if gpu_count > 1 and not m.nvlink:
+                r *= self.interconnect["pcie"]
+            best = max(best, r)
+        return best
 
 
