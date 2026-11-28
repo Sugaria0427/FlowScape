@@ -87,5 +87,46 @@ def split_attrs(rng: random.Random, attrs: dict) -> list[dict]:
     return parts
 
 
+def generate(scenario: dict, groups_cfg: dict, seed: int | None = None, load: float | None = None) -> list[JobSpec]:
+    seed = scenario.get("seed", 1) if seed is None else seed
+    load = scenario.get("load", 1.0) if load is None else load
+    duration = scenario["duration_h"] * 3600
+    groups = load_groups(groups_cfg)
+    jtypes = groups_cfg["job_types"]
+    bursts = parse_bursts(scenario.get("events", []))
+    raw: list[dict] = []
+    for g in groups:
+        rng = random.Random(f"{seed}:{g.id}")  # 每组独立随机流：改一个组的参数不影响其他组
+        my_bursts = [b for b in bursts if b.group == g.id]
+        peak = max(g.diurnal) * max([1.0] + [b.factor for b in my_bursts])
+        lam_max = g.rate_per_h / 3600 * load * peak
+        if lam_max <= 0:
+            continue
+        t = 0.0
+        while True:
+            t += rng.expovariate(lam_max)
+            if t >= duration:
+                break
+            hour = int(t // 3600) % 24
+            factor, mix = 1.0, g.mix
+            for b in my_bursts:
+                if b.start <= t < b.end:
+                    factor *= b.factor
+                    mix = b.mix or mix
+            lam = g.rate_per_h / 3600 * load * g.diurnal[hour] * factor
+            if rng.random() * lam_max > lam:
+                continue
+            jtype = str(_weighted(rng, list(mix.items())))
+            attrs = sample_attrs(rng, g, jtypes, jtype, t)
+            if jtype == "train" and rng.random() < g.split_prob:
+                raw.extend(split_attrs(rng, attrs))
+            else:
+                raw.append(attrs)
+    raw.sort(key=lambda a: (a["submit"], a["group"], a["user"]))
+    return [JobSpec(id=i + 1, **a) for i, a in enumerate(raw)]
 
 
+def offered_load(jobs: list[JobSpec], duration_s: float, capacity_v100: float) -> float:
+    """提交负载 / 集群算力（V100 当量）：粗略衡量负载强度。"""
+    demand = sum(j.work * j.gpu_count * (j.demand if j.shareable else 1.0) for j in jobs)
+    return demand / (duration_s * capacity_v100)
