@@ -124,6 +124,10 @@ class JobState:
         return self.progress
 
 
+def _noise(job_id: int, bucket: int) -> float:
+    """确定性的进度上报噪声，范围约 ±8%。"""
+    h = hashlib.blake2b(f"{job_id}:{bucket}".encode(), digest_size=4).digest()
+    return (int.from_bytes(h, "big") / 0xFFFFFFFF - 0.5) * 0.16
 
 
 class JobInfo:
@@ -131,7 +135,12 @@ class JobInfo:
 
     __slots__ = ("_s", "_now")
 
+    def __init__(self, state: JobState, now: float):
+        object.__setattr__(self, "_s", state)
+        object.__setattr__(self, "_now", now)
 
+    def __setattr__(self, key, value):
+        raise AttributeError("JobInfo 是只读视图")
 
     # 提交时就知道的信息
     id = property(lambda self: self._s.spec.id)
@@ -162,8 +171,23 @@ class JobInfo:
     queue_since = property(lambda self: self._s.queue_since)
     hold_weight = property(lambda self: self._s.hold_weight)
 
+    @property
+    def wait_time(self) -> float:
+        """本轮排队已等待的时间。"""
+        return self._now - self._s.queue_since if self._s.status == Status.PENDING else 0.0
 
+    @property
+    def run_elapsed(self) -> float:
+        return self._now - self._s.run_start if self._s.run_start is not None and self._s.status == Status.RUNNING else 0.0
 
+    @property
+    def ckpt_age(self) -> float:
+        """距离上次 checkpoint（或本次启动）过去多久：被抢占时大约会丢这么多进度。"""
+        s = self._s
+        if s.status != Status.RUNNING:
+            return 0.0
+        ref = s.last_ckpt_time if s.last_ckpt_time is not None and s.last_ckpt_time >= (s.run_start or 0) else s.run_start
+        return self._now - (ref or self._now)
 
 
 
