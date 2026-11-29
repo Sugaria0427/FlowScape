@@ -103,12 +103,25 @@ class FirstFit(PlacementPolicy):
     name = "firstfit"
     label = "首次适应"
 
+    def place(self, job, fs, view):
+        free = fs.exclusive_free(job)
+        if len(free) < job.gpu_count:
+            return None
+        pick = free[: job.gpu_count]
+        ids = [s.id for s in pick]
+        mixed = len({s.model.name for s in pick}) > 1
+        link = view.cluster.link_kind(ids)
+        return Placement(gpus=ids, link=link, note="混用型号，被最慢的卡拖累" if mixed else "",
+                         candidates=[{"gpus": ids, "model": pick[0].model.name, "link": link}])
 
 
 class BestFit(PlacementPolicy):
     name = "bestfit"
     label = "最佳适应（显存）"
 
+    def place(self, job, fs, view):
+        cands = gang_candidates(job, fs, view)
+        return _choose(cands, lambda c: (c["model"].mem, c["model"].tier, c["leftover"]), "显存最贴合")
 
 
 class Topology(PlacementPolicy):
