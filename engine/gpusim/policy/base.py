@@ -257,10 +257,67 @@ class PreemptPolicy:
     name = "none"
     max_per_round = 2
 
+    def wants(self, job: JobInfo, view: SchedulerView) -> bool:
+        return False
 
+    def can_victimize(self, victim: JobInfo, job: JobInfo, view: SchedulerView) -> bool:
+        return False
 
+    def victim_key(self, victim: JobInfo, cost: dict, view: SchedulerView) -> tuple:
+        return (cost["cost_gpu_s"],)
 
+    def benefit(self, job: JobInfo, view: SchedulerView) -> tuple[float, dict]:
+        """受益方的收益（卡·秒量级），与牺牲者总代价比较。"""
+        return job.gpu_count * max(job.wait_time, 1.0), {"wait_s": round(job.wait_time, 1)}
 
+    def plan(self, view: SchedulerView, fs: FreeState, blocked: list[Scored], placement: PlacementPolicy) -> list[Decision]:
+        out: list[Decision] = []
+        taken: set[int] = set()
+        n = 0
+        for sc in blocked:
+            if n >= self.max_per_round:
+                break
+            job = sc.job
+            if not self.wants(job, view):
+                continue
+            cands = []
+            for v in view.running:
+                if v.id in taken or not victim_eligible(v) or not self.can_victimize(v, job, view):
+                    continue
+                c = victim_cost(v, view.cluster)
+                cands.append((self.victim_key(v, c, view), v, c))
+            if not cands:
+                continue
+            cands.sort(key=lambda x: x[0])
+            trial = fs.copy()
+            chosen = []
+            pl = None
+            for _, v, c in cands[:12]:
+                trial.release(v.id)
+                chosen.append((v, c))
+                pl = placement.place(job, trial, view)
+                if pl is not None:
+                    break
+            if pl is None:
+                continue
+            needed = [(v, c) for v, c in chosen if set(v.gpus) & set(pl.gpus)]
+            total_cost = sum(c["cost_gpu_s"] for _, c in needed)
+            gain, gain_detail = self.benefit(job, view)
+            worth = gain > total_cost
+            verdict = {"beneficiary": job.id, "gain": round(gain, 1), "gain_detail": gain_detail,
+                       "cost": round(total_cost, 1), "worth": worth,
+                       "victims": [{"job": v.id, "group": v.group, **c} for v, c in needed],
+                       "target_gpus": pl.gpus}
+            if not worth or not needed:
+                continue
+            for v, c in needed:
+                taken.add(v.id)
+                fs.release(v.id)
+                out.append(Decision(kind="preempt", job_id=v.id, beneficiary=job.id, reserve=pl.gpus,
+                                    explain={"policy": self.name, "cost": c, "verdict": verdict}))
+            fs.reserve(pl.gpus, job.id)
+            n += 1
+        return out
 
 
 # ---------------------------------------------------------------- 调度器
