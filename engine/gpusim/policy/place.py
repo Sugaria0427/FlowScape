@@ -1,0 +1,134 @@
+"""放置策略：决定任务放到哪些卡上。
+
+- FirstFit：按机房顺序拿前 k 张空卡（会混用型号、跨节点，最朴素）
+- BestFit：优先用显存刚好够的型号（减少大显存卡被小任务占用）
+- Topology：多卡任务优先同一 NVLink 域 → 同节点 → 跨节点；单卡任务优先塞进已被切碎的域，保留完整的域给大任务
+- TopoHetero：拓扑感知 + 异构感知（重任务挑快卡，轻任务挑便宜卡）
+- Pack：可共享的小任务用 MIG 切片 / MPS 合租，其余交给内层策略
+"""
+
+from __future__ import annotations
+
+from ..model.job import JobInfo
+from .base import FreeState, GpuSlot, Placement, PlacementPolicy, SchedulerView
+
+LINK_RANK = {"local": 0, "nvlink": 0, "pcie": 1, "ib": 2, "eth": 3, "mixed": 4}
+
+
+def _link(view: SchedulerView, gpus: list[str], mixed: bool = False) -> str:
+    return "mixed" if mixed else view.cluster.link_kind(gpus)
+
+
+def _rate(view: SchedulerView, job: JobInfo, slots: list[GpuSlot], link: str) -> float:
+    c = view.cluster
+    per = min(s.model.speed * c.speedup(job.type, s.model.name) for s in slots)
+    lf = 1.0 if link in ("local", "mixed") else c.interconnect[link]
+    if link == "mixed":
+        lf = c.interconnect["eth"]
+    return per * lf
+
+
+def gang_candidates(job: JobInfo, fs: FreeState, view: SchedulerView) -> list[dict]:
+    """列出能整体放下任务的候选卡组（同型号），附带互联方式与剩余空卡数（越少越"紧凑"）。"""
+    k = job.gpu_count
+    free = fs.exclusive_free(job)
+    out: list[dict] = []
+    seen: set[tuple] = set()
+
+    def add(slots: list[GpuSlot], leftover: int):
+        ids = [s.id for s in slots]
+        key = tuple(sorted(ids))
+        if key in seen:
+            return
+        seen.add(key)
+        link = _link(view, ids)
+        out.append({"gpus": ids, "slots": slots, "link": link, "leftover": leftover, "model": slots[0].model,
+                    "rate": _rate(view, job, slots, link)})
+
+    by_domain: dict[str, list[GpuSlot]] = {}
+    by_node: dict[str, list[GpuSlot]] = {}
+    by_model: dict[str, list[GpuSlot]] = {}
+    for s in free:
+        by_node.setdefault(s.node, []).append(s)
+        by_model.setdefault(s.model.name, []).append(s)
+        by_domain.setdefault(s.domain or s.node, []).append(s)
+    if k == 1:
+        for s in free:
+            add([s], len(by_domain[s.domain or s.node]) - 1)
+        return out
+    for ds in by_domain.values():
+        if len(ds) >= k:
+            add(ds[:k], len(ds) - k)
+    for ns in by_node.values():
+        if len(ns) >= k:
+            # 优先从空卡多的域取，尽量少跨域
+            doms: dict[str, list[GpuSlot]] = {}
+            for s in ns:
+                doms.setdefault(s.domain or s.node, []).append(s)
+            pick: list[GpuSlot] = []
+            for d in sorted(doms.values(), key=len, reverse=True):
+                pick.extend(d[: k - len(pick)])
+                if len(pick) == k:
+                    break
+            add(pick, len(ns) - k)
+    for ms in by_model.values():
+        if len(ms) >= k:
+            nodes: dict[str, list[GpuSlot]] = {}
+            for s in ms:
+                nodes.setdefault(s.node, []).append(s)
+            pick = []
+            for n in sorted(nodes.values(), key=len, reverse=True):
+                pick.extend(n[: k - len(pick)])
+                if len(pick) == k:
+                    break
+            add(pick, len(ms) - k)
+    return out
+
+
+def _cand_brief(c: dict, score) -> dict:
+    return {"gpus": c["gpus"], "model": c["model"].name, "link": c["link"], "leftover": c["leftover"],
+            "rate": round(c["rate"], 3), "score": score if isinstance(score, (int, float)) else list(score)}
+
+
+def _choose(cands: list[dict], key, note: str) -> Placement | None:
+    if not cands:
+        return None
+    scored = sorted(((key(c), i, c) for i, c in enumerate(cands)), key=lambda x: (x[0], x[1]))
+    best = scored[0][2]
+    return Placement(gpus=best["gpus"], link=best["link"], score=-best["rate"], note=note,
+                     candidates=[_cand_brief(c, sc) for sc, _, c in scored[:4]])
+
+
+class FirstFit(PlacementPolicy):
+    name = "firstfit"
+    label = "首次适应"
+
+
+
+class BestFit(PlacementPolicy):
+    name = "bestfit"
+    label = "最佳适应（显存）"
+
+
+
+class Topology(PlacementPolicy):
+    name = "topo"
+    label = "拓扑感知"
+
+
+
+
+
+class TopoHetero(PlacementPolicy):
+    name = "topo_hetero"
+    label = "拓扑+异构感知"
+
+
+
+class Pack(PlacementPolicy):
+    """可共享小任务优先 MIG 切片 / MPS 合租，其余交给内层策略。"""
+
+    name = "pack"
+    label = "共享装箱+拓扑异构"
+
+
