@@ -128,14 +128,31 @@ class Topology(PlacementPolicy):
     name = "topo"
     label = "拓扑感知"
 
+    def place(self, job, fs, view):
+        cands = gang_candidates(job, fs, view)
+        return _choose(cands, lambda c: (LINK_RANK[c["link"]], c["leftover"], c["model"].mem), "拓扑最优且最紧凑")
 
 
+def is_heavy(job: JobInfo) -> bool:
+    return job.gpu_count >= 4 or job.walltime >= 4 * 3600 or job.deadline is not None
 
 
 class TopoHetero(PlacementPolicy):
     name = "topo_hetero"
     label = "拓扑+异构感知"
 
+    def place(self, job, fs, view):
+        cands = gang_candidates(job, fs, view)
+        if job.need_nvlink:
+            key = lambda c: (LINK_RANK[c["link"]], -round(c["rate"], 2), c["leftover"])  # noqa: E731
+            note = "多卡任务优先同 NVLink 域，再挑快卡"
+        elif is_heavy(job):
+            key = lambda c: (-round(c["rate"], 2), LINK_RANK[c["link"]], c["leftover"])  # noqa: E731
+            note = "重任务挑有效算力最高的卡"
+        else:
+            key = lambda c: (c["model"].tier, LINK_RANK[c["link"]], c["leftover"])  # noqa: E731
+            note = "轻任务用便宜卡，把好卡留给重任务"
+        return _choose(cands, key, note)
 
 
 class Pack(PlacementPolicy):
