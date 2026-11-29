@@ -326,9 +326,89 @@ class PreemptPolicy:
 class Scheduler:
     always = False  # 队列为空时是否也调用（测试用的脚本调度器需要）
 
+    def __init__(self, name: str, queue: QueuePolicy, placement: PlacementPolicy,
+                 backfill: str = "greedy", preempt: PreemptPolicy | None = None, label: str = ""):
+        assert backfill in ("none", "greedy", "easy")
+        self.name = name
+        self.label = label or name
+        self.queue = queue
+        self.placement = placement
+        self.backfill = backfill
+        self.preempt = preempt
 
+    @property
+    def periodic(self) -> bool:
+        return self.queue.periodic or self.preempt is not None
 
+    def describe(self) -> dict:
+        return {"name": self.name, "label": self.label, "queue": self.queue.name, "placement": self.placement.name,
+                "backfill": self.backfill, "preempt": self.preempt.name if self.preempt else "none"}
 
     # EASY backfill：为第一个被堵住的任务预约"影子时间"，后面的任务只要不推迟它就能插空
+    def _reservation(self, job: JobInfo, fs: FreeState, view: SchedulerView) -> dict:
+        compat_free = len([s for s in fs.exclusive_free(job)])
+        need = job.gpu_count - compat_free
+        ends = []
+        for r in view.running:
+            n_compat = sum(1 for gid in r.gpus if view.cluster.gpus[gid].model.mem >= job.mem)
+            if n_compat:
+                ends.append((view.now + r.est_remaining, n_compat))
+        ends.sort()
+        shadow, acc = float("inf"), 0
+        for t, n in ends:
+            acc += n
+            if acc >= need:
+                shadow = t
+                break
+        extra = compat_free + acc - job.gpu_count if shadow != float("inf") else 0
+        return {"job": job.id, "shadow": shadow, "extra": max(0, extra), "mem": job.mem}
 
+    def _backfill_ok(self, job: JobInfo, res: dict, view: SchedulerView) -> bool:
+        if view.now + job.walltime <= res["shadow"]:
+            return True
+        if job.gpu_count <= res["extra"]:
+            res["extra"] -= job.gpu_count
+            return True
+        return False
 
+    def schedule(self, view: SchedulerView) -> list[Decision]:
+        if not view.pending:
+            return []
+        fs = FreeState(view)
+        if not fs.has_room() and self.preempt is None:
+            return []
+        decisions: list[Decision] = []
+        ordered = self.queue.order(view.pending, view)
+        blocked: list[Scored] = []
+        reservation = None
+        room = fs.has_room()
+        for rank, sc in enumerate(ordered):
+            job = sc.job
+            if not room:
+                blocked.append(sc)
+                if self.backfill == "none" or len(blocked) > 64:
+                    break
+                continue
+            if reservation is not None and not self._backfill_ok(job, reservation, view):
+                blocked.append(sc)
+                continue
+            pl = self.placement.place(job, fs, view)
+            if pl is None:
+                blocked.append(sc)
+                if self.backfill == "none":
+                    break
+                if self.backfill == "easy" and reservation is None:
+                    reservation = self._reservation(job, fs, view)
+                continue
+            guaranteed = self.queue.classify(job, view, fs)
+            fs.apply(pl, job)
+            room = fs.has_room()
+            self.queue.on_start(job, view)
+            decisions.append(Decision(kind="start", job_id=job.id, placement=pl, guaranteed=guaranteed, explain={
+                "policy": self.name, "rank": rank + 1, "queue_len": len(ordered), "score": round(sc.score, 4),
+                "breakdown": sc.breakdown, "placement": pl.to_dict(), "guaranteed": guaranteed,
+                "backfilled": reservation is not None,
+            }))
+        if self.preempt is not None and blocked:
+            decisions += self.preempt.plan(view, fs, blocked, self.placement)
+        return decisions
