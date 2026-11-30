@@ -161,4 +161,41 @@ class Pack(PlacementPolicy):
     name = "pack"
     label = "共享装箱+拓扑异构"
 
+    def __init__(self, inner: PlacementPolicy | None = None):
+        self.inner = inner or TopoHetero()
 
+    def place(self, job, fs, view):
+        if not (job.shareable and job.gpu_count == 1):
+            return self.inner.place(job, fs, view)
+        total = view.cluster.mig_slices_total
+        mig, mps, fresh = [], [], []
+        for s in fs.slots.values():
+            if not s.usable_by(job.id):
+                continue
+            if s.allocs:
+                if s.mode == "mig":
+                    n = s.mig_ok(job, total)
+                    if n:
+                        mig.append((total - s.used_slices - n, s, n))
+                elif s.mode == "mps" and s.mps_ok(job):
+                    mps.append((s.free_mem - job.mem, s))
+            elif s.model.mem >= job.mem:
+                fresh.append(s)
+        if mig:
+            left, s, n = min(mig, key=lambda x: x[0])
+            return Placement(gpus=[s.id], mode="mig", slices=n, note=f"MIG {n}g 切片，剩 {left} 片",
+                             candidates=[{"gpus": [x[1].id], "mode": "mig", "left": x[0]} for x in sorted(mig, key=lambda x: x[0])[:4]])
+        if mps:
+            left, s = min(mps, key=lambda x: x[0])
+            return Placement(gpus=[s.id], mode="mps", note=f"MPS 合租（同卡 {len(s.allocs) + 1} 个任务）",
+                             candidates=[{"gpus": [x[1].id], "mode": "mps", "free_mem": round(x[0], 1)} for x in sorted(mps, key=lambda x: x[0])[:4]])
+        if fresh:
+            # 新开一张共享卡：挑最便宜的；支持 MIG 的用 MIG（隔离好、无干扰）
+            s = min(fresh, key=lambda x: (x.model.tier, x.model.mem))
+            if s.model.mig:
+                n = s.mig_ok(job, total)
+                if n:
+                    return Placement(gpus=[s.id], mode="mig", slices=n, note=f"新开 MIG 卡，{n}g 切片")
+            if s.model.mps:
+                return Placement(gpus=[s.id], mode="mps", note="新开 MPS 共享卡")
+        return self.inner.place(job, fs, view)
