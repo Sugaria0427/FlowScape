@@ -56,5 +56,25 @@ class EDF(QueuePolicy):
     label = "最早截止优先"
     periodic = True
 
+    def order(self, pending, view):
+        def key(j: JobInfo):
+            if j.deadline is not None:
+                return (0, j.deadline, j.submit)
+            return (1, j.submit, j.id)
+
+        out = []
+        for j in sorted(pending, key=key):
+            if j.deadline is not None:
+                slack = j.deadline - view.now - j.walltime
+                out.append(Scored(j, j.deadline, {"deadline_in_h": round((j.deadline - view.now) / 3600, 2),
+                                                  "slack_h": round(slack / 3600, 2), "why": f"DDL 还剩 {(j.deadline - view.now) / 3600:.1f}h"}))
+            else:
+                out.append(Scored(j, 1e12 + j.submit, {"why": "无 DDL，按到达顺序"}))
+        return out
 
 
+def ddl_slack(j: JobInfo, now: float) -> float | None:
+    """DDL 余量 = 截止时间 - 现在 - 预计剩余时长（按 walltime 保守估计）。"""
+    if j.deadline is None:
+        return None
+    return j.deadline - now - j.est_remaining
