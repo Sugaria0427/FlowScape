@@ -35,8 +35,18 @@ class PriorityAging(QueuePolicy):
     label = "优先级+老化"
     periodic = True
 
+    def __init__(self, aging_per_h: float = 0.5):
+        self.aging = aging_per_h
 
+    def score(self, j: JobInfo) -> float:
+        return j.priority + self.aging * j.wait_time / 3600
 
+    def order(self, pending, view):
+        out = [Scored(j, self.score(j), {"priority": j.priority, "aging": round(self.aging * j.wait_time / 3600, 2),
+                                         "why": f"优先级 {j.priority} + 老化 {self.aging * j.wait_time / 3600:.1f}"})
+               for j in pending]
+        out.sort(key=lambda s: (-s.score, s.job.submit))
+        return out
 
 
 class EDF(QueuePolicy):
