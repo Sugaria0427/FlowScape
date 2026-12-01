@@ -99,15 +99,128 @@ class Engine:
 
 
     # ------------------------------------------------------------ 调度
+    def view(self) -> SchedulerView:
+        now = self.now
+        return SchedulerView(
+            now=now,
+            pending=[JobInfo(s, now) for s in self.pending.values()],
+            running=[JobInfo(s, now) for s in self.running.values()],
+            cluster=self.cluster, groups=self.groups, usage=self.usage,
+            user_attained=self.user_attained, reservations=self.reservations,
+            user_history={u: sum(v) / len(v) for u, v in self.user_hist.items() if v},
+        )
 
 
 
     # ------------------------------------------------------------ 资源分配
+    def _allocate(self, s: JobState, gpu_ids: list[str], mode: str, slices: int) -> None:
+        sp = s.spec
+        affected = set()
+        weight = cap = 0.0
+        for gid in gpu_ids:
+            g = self.cluster.gpus[gid]
+            share = 1.0 if mode == "exclusive" else (slices / self.cluster.mig_slices_total if mode == "mig" else sp.demand)
+            assert g.healthy and g.free_mem + 1e-9 >= sp.mem, f"显存超分: {gid}"
+            assert not g.allocs or g.mode == mode, f"模式冲突: {gid}"
+            g.allocs[s.id] = Alloc(s.id, sp.mem, mode, share, slices)
+            frac = 1.0 if mode == "exclusive" else (slices / self.cluster.mig_slices_total if mode == "mig" else min(1.0, sp.demand))
+            weight += frac
+            cap += frac * g.model.speed
+            if mode == "mps":
+                affected.update(j for j in g.allocs if j != s.id)
+            r = self.reservations.get(gid)
+            if r and r[0] == s.id:
+                del self.reservations[gid]
+        s.gpus = list(gpu_ids)
+        s.hold_weight = weight
+        s.hold_cap = cap
+        u = self.usage[sp.group]
+        u.held_gpus += weight
+        u.held_cap += cap
+        for j in affected:
+            self._recompute(self.jobs[j])
 
+    def _release(self, s: JobState) -> None:
+        affected = set()
+        for gid in s.gpus:
+            g = self.cluster.gpus[gid]
+            a = g.allocs.pop(s.id, None)
+            if a is not None and a.mode == "mps":
+                affected.update(g.allocs.keys())
+        u = self.usage[s.spec.group]
+        u.held_gpus -= s.hold_weight
+        u.held_cap -= s.hold_cap
+        s.last_gpus = s.gpus
+        s.gpus = []
+        s.hold_weight = 0.0
+        s.hold_cap = 0.0
+        self.running.pop(s.id, None)
+        for j in affected:
+            self._recompute(self.jobs[j])
+        self._dirty = True
 
     # ------------------------------------------------------------ 状态转换
+    def _flush(self, s: JobState) -> None:
+        """把当前阶段从 phase_start 到 now 的进度与占卡时间记账，并把锚点移到 now。"""
+        dt = self.now - s.phase_start
+        if dt <= 0 or s.status != Status.RUNNING:
+            s.phase_start = self.now
+            return
+        w = s.hold_weight
+        cap = s.hold_cap
+        if s.phase == Phase.RUNNING:
+            s.progress = min(s.spec.work, s.progress + s.rate * dt)
+            s.acc_running += w * dt
+            s.run_since_ckpt += w * dt
+        elif s.phase == Phase.STARTING:
+            s.acc_startup += w * dt
+        elif s.phase == Phase.CKPT:
+            s.acc_ckpt += w * dt
+        elif s.phase == Phase.PREEMPTING:
+            s.acc_preempt += w * dt
+        # 公平性核算：占着卡就算用量（启动、保存期间别人也用不了）
+        s.attained += cap * dt
+        self.usage[s.spec.group].attained += cap * dt
+        self.user_attained[s.spec.user] += cap * dt
+        s.phase_start = self.now
 
+    def _set_phase(self, s: JobState, phase: Phase, duration: float | None = None, note: str = "") -> None:
+        self._flush(s)
+        if s.segments and s.segments[-1].end is None:
+            s.segments[-1].end = self.now
+        s.phase = phase
+        s.version += 1
+        s.phase_end = self.now + duration if duration is not None else None
+        s.segments.append(Segment(self.now, None, phase.value, list(s.gpus), s.rate if phase == Phase.RUNNING else 0.0, note))
+        if duration is not None:
+            self._push(self.now + duration, PHASE_END, s.id, s.version)
+        if phase != Phase.RUNNING:
+            s.rate = 0.0
 
+    def _recompute(self, s: JobState) -> None:
+        """重新计算速率并安排下一个事件（完成 或 到点保存 checkpoint）。"""
+        if s.status != Status.RUNNING or s.phase != Phase.RUNNING:
+            return
+        self._flush(s)
+        s.rate = self.cluster.job_rate(s.spec.type, s.spec.demand, s.id, s.gpus)
+        if s.segments and s.segments[-1].end is None:
+            seg = s.segments[-1]
+            if abs(seg.rate - s.rate) > 1e-9 and seg.start < self.now:
+                seg.end = self.now
+                s.segments.append(Segment(self.now, None, "running", list(s.gpus), s.rate, "速率变化"))
+            else:
+                seg.rate = s.rate
+        s.version += 1
+        remaining = s.spec.work - s.progress
+        t_finish = self.now + remaining / s.rate if s.rate > 0 else math.inf
+        t_ckpt = math.inf
+        if s.spec.checkpointable and s.spec.ckpt_interval_s > 0:
+            base = max(s.last_ckpt_time or 0.0, s.productive_start or 0.0)
+            t_ckpt = max(self.now, base + s.spec.ckpt_interval_s)
+        if t_finish <= t_ckpt:
+            self._push(t_finish, FINISH, s.id, s.version)
+        else:
+            self._push(t_ckpt, CKPT_DUE, s.id, s.version)
 
 
 
@@ -121,5 +234,26 @@ class Engine:
     # ------------------------------------------------------------ 快照（前端 / worker）
 
 
+def _job_brief(s: JobState) -> dict:
+    sp = s.spec
+    return {"group": sp.group, "user": sp.user, "type": sp.type, "gpu_count": sp.gpu_count, "mem": sp.mem,
+            "walltime": sp.walltime, "priority": sp.priority, "deadline": sp.deadline,
+            "checkpointable": sp.checkpointable, "preemptible": sp.preemptible, "shareable": sp.shareable}
 
 
+def job_public(s: JobState, now: float) -> dict:
+    """前端展示用：同时给出上帝视角（真实进度/剩余）与调度器视角（上报进度/估计剩余）。"""
+    info = JobInfo(s, now)
+    real_p = s.progress_at(now) / s.spec.work if s.spec.work else 0
+    real_left = None
+    if s.status == Status.RUNNING and s.rate > 0:
+        real_left = (s.spec.work - s.progress_at(now)) / s.rate
+    return {
+        "id": s.id, **_job_brief(s), "status": s.status.value, "phase": s.phase.value if s.phase else None,
+        "gpus": s.gpus, "guaranteed": s.guaranteed, "wait": round(now - s.queue_since if s.status == Status.PENDING else 0, 1),
+        "queue_time": round(s.queue_time, 1), "run_elapsed": round(info.run_elapsed, 1),
+        "progress": round(real_p, 4), "reported_progress": None if info.reported_progress is None else round(info.reported_progress, 4),
+        "est_remaining": round(info.est_remaining, 1), "real_remaining": None if real_left is None else round(real_left, 1),
+        "rate": round(s.rate, 3), "preempt_count": s.preempt_count, "migrate_count": s.migrate_count,
+        "lost_work": round(s.lost_work, 1), "submit": s.spec.submit, "work": round(s.spec.work, 1),
+    }
