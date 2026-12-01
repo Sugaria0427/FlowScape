@@ -222,6 +222,34 @@ class Engine:
         else:
             self._push(t_ckpt, CKPT_DUE, s.id, s.version)
 
+    def _start(self, s: JobState, d: Decision) -> None:
+        pl = d.placement
+        sp = s.spec
+        self.pending.pop(s.id, None)
+        u = self.usage[sp.group]
+        u.pending_jobs -= 1
+        u.pending_gpus -= sp.gpu_count
+        s.queue_time += self.now - s.queue_since
+        s.status = Status.RUNNING
+        s.run_count += 1
+        s.run_start = self.now
+        s.productive_start = None
+        if s.first_start is None:
+            s.first_start = self.now
+        migrated = bool(s.last_gpus) and s.progress > 0 and set(s.last_gpus) != set(pl.gpus)
+        if migrated:
+            s.migrate_count += 1
+        s.guaranteed = d.guaranteed
+        s.phase_start = self.now
+        self.running[s.id] = s
+        self._allocate(s, pl.gpus, pl.mode, pl.slices)
+        s.run_p0 = s.progress / sp.work if sp.work else 0.0
+        startup = sp.startup_s + (self.cluster.restore_time(sp.mem) if s.progress > 0 else 0.0)
+        self._set_phase(s, Phase.STARTING, startup, note="恢复" if s.progress > 0 else "首次启动")
+        self._push(self.now + sp.walltime, TIMEOUT, s.id, run=s.run_count)
+        self.emit("start", job=s.id, group=sp.group, gpus=pl.gpus, mode=pl.mode, slices=pl.slices,
+                  link=pl.link, guaranteed=d.guaranteed, migrated=migrated, startup_s=round(startup, 1),
+                  resume=round(s.run_p0, 4), explain=d.explain)
 
 
 
