@@ -369,6 +369,28 @@ class Engine:
                   jct=round(self.now - s.spec.submit, 1), ddl_missed=s.ddl_missed)
 
     # ------------------------------------------------------------ 控制事件
+    def _control(self, action: str, args: dict) -> None:
+        if action == "node_down":
+            node = self.cluster.node_of(args["node"])
+            victims = {j for g in node.gpus for j in g.allocs}
+            for g in node.gpus:
+                g.healthy = False
+            for j in victims:
+                s = self.jobs[j]
+                if s.status == Status.RUNNING:
+                    self._requeue(s, "node_down")
+            self.emit("node_down", node=node.name, jobs=sorted(victims))
+            if args.get("dur_h"):
+                self.control(self.now + args["dur_h"] * 3600, "node_up", node=node.name)
+        elif action == "node_up":
+            node = self.cluster.node_of(args["node"])
+            for g in node.gpus:
+                g.healthy = True
+            self.emit("node_up", node=node.name)
+        elif action == "add_node":
+            node = self.cluster.add_node(args)
+            self.emit("add_node", node=node.name, model=args["model"], count=args["count"])
+        self._dirty = True
 
     def _expire_reservations(self) -> None:
         for gid in [g for g, (_, until) in self.reservations.items() if until <= self.now]:
