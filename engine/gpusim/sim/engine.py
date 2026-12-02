@@ -134,7 +134,30 @@ class Engine:
             user_history={u: sum(v) / len(v) for u, v in self.user_hist.items() if v},
         )
 
+    def _schedule(self) -> None:
+        if not self.pending and not self.scheduler.always:
+            return
+        self.sched_rounds += 1
+        # 让所有运行中任务的核算追到当前时刻，保证 attained / vruntime 准确
+        for s in self.running.values():
+            self._flush(s)
+        view = self.view()
+        decisions = self.scheduler.schedule(view)
+        for d in decisions:
+            self._apply(d, view)
 
+    def _apply(self, d: Decision, view: SchedulerView) -> None:
+        s = self.jobs[d.job_id]
+        if d.kind == "start":
+            if s.status != Status.PENDING:
+                return
+            d.explain["text"] = X.start_text(s, d, view)
+            self._start(s, d)
+        elif d.kind == "preempt":
+            if s.status != Status.RUNNING or s.phase == Phase.PREEMPTING or s.pending_preempt is not None:
+                return
+            d.explain["text"] = X.preempt_text(s, d, view, self.jobs.get(d.beneficiary))
+            self._begin_preempt(s, d)
 
     # ------------------------------------------------------------ 资源分配
     def _allocate(self, s: JobState, gpu_ids: list[str], mode: str, slices: int) -> None:
@@ -347,8 +370,31 @@ class Engine:
 
     # ------------------------------------------------------------ 控制事件
 
+    def _expire_reservations(self) -> None:
+        for gid in [g for g, (_, until) in self.reservations.items() if until <= self.now]:
+            del self.reservations[gid]
 
     # ------------------------------------------------------------ 自检（测试用）
+    def check_invariants(self) -> None:
+        for g in self.cluster.gpu_list:
+            assert g.used_mem <= g.model.mem + 1e-6, f"{g.id} 显存超分 {g.used_mem}/{g.model.mem}"
+            modes = {a.mode for a in g.allocs.values()}
+            assert len(modes) <= 1, f"{g.id} 混合模式 {modes}"
+            if "exclusive" in modes:
+                assert len(g.allocs) == 1, f"{g.id} 独占卡上有多个任务"
+            if "mig" in modes:
+                assert g.used_slices <= self.cluster.mig_slices_total, f"{g.id} MIG 切片超额"
+            if g.allocs:
+                assert g.healthy, f"{g.id} 故障卡上仍有任务"
+        for s in self.running.values():
+            assert s.status == Status.RUNNING
+            assert len(s.gpus) == s.spec.gpu_count, f"#{s.id} gang 未拿齐 {len(s.gpus)}/{s.spec.gpu_count}"
+            for gid in s.gpus:
+                assert s.id in self.cluster.gpus[gid].allocs
+        for s in self.pending.values():
+            assert s.status == Status.PENDING and not s.gpus
+        for s in self.jobs.values():
+            assert s.ckpt_progress <= s.progress + 1e-6 <= s.spec.work + 1e-3
 
     # ------------------------------------------------------------ 快照（前端 / worker）
 
