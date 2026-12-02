@@ -92,10 +92,81 @@ class Engine:
         self._dirty = True
         self.emit("policy", policy=scheduler.describe())
 
+    def advance_to(self, t_end: float) -> None:
+        while self._heap and self._heap[0][0] <= t_end:
+            t = self._heap[0][0]
+            self.metrics.integrate(t)
+            self.now = t
+            while self._heap and self._heap[0][0] == t:
+                _, _, kind, job, ver, payload = heapq.heappop(self._heap)
+                self._handle(kind, job, ver, payload)
+            if self._dirty:
+                self._dirty = False
+                self._schedule()
+            if self.debug_checks:
+                self.check_invariants()
+        self.metrics.integrate(t_end)
+        self.now = max(self.now, t_end)
 
+    def run(self, duration: float, drain: float = 72 * 3600) -> None:
+        """跑满 duration 后继续"排空"，直到所有任务结束或超过 drain。"""
+        self.duration = duration
+        self.advance_to(duration)
+        step = 3600.0
+        t = duration
+        while t < duration + drain and any(not j.status.terminal for j in self.jobs.values()):
+            t += step
+            self.advance_to(t)
+        self.metrics.finalize()
 
     # ------------------------------------------------------------ 事件处理
+    def _handle(self, kind: str, jid: int, ver: int, payload: dict) -> None:
+        if kind == TICK:
+            if (self.pending or self.scheduler.always) and self.scheduler.periodic:
+                self._dirty = True
+            self._expire_reservations()
+            self._push(self.now + self.sched_interval, TICK)
+            return
+        if kind == SAMPLE:
+            self.metrics.sample()
+            self._push(self.now + self.metrics.sample_interval, SAMPLE)
+            return
+        if kind == CTL:
+            self._control(payload["action"], payload.get("args", {}))
+            return
+        s = self.jobs.get(jid)
+        if s is None:
+            return
+        if kind == ARRIVE:
+            self._arrive(s)
+        elif kind == DEADLINE:
+            if s.status != Status.DONE and not s.ddl_missed:
+                s.ddl_missed = True
+                self.emit("ddl_miss", job=s.id, group=s.spec.group)
+        elif kind == TIMEOUT:
+            if s.status == Status.RUNNING and s.run_count == payload.get("run"):
+                self._terminate(s, Status.TIMEOUT, "超过 walltime 被强制终止")
+        elif ver != s.version or s.status != Status.RUNNING:
+            return  # 过期事件
+        elif kind == PHASE_END:
+            self._phase_end(s)
+        elif kind == CKPT_DUE:
+            self._set_phase(s, Phase.CKPT, self.cluster.save_time(s.spec.mem))
+        elif kind == FINISH:
+            self._flush(s)
+            s.progress = s.spec.work
+            self._terminate(s, Status.DONE, "完成")
 
+    def _arrive(self, s: JobState) -> None:
+        s.queue_since = self.now
+        self.pending[s.id] = s
+        u = self.usage[s.spec.group]
+        u.pending_jobs += 1
+        u.pending_gpus += s.spec.gpu_count
+        if s.spec.deadline is not None:
+            self._push(s.spec.deadline, DEADLINE, s.id)
+        self.emit("arrive", job=s.id, **_job_brief(s))
+        self._dirty = True
 
     def _phase_end(self, s: JobState) -> None:
         if s.phase == Phase.STARTING:
@@ -419,6 +490,25 @@ class Engine:
             assert s.ckpt_progress <= s.progress + 1e-6 <= s.spec.work + 1e-3
 
     # ------------------------------------------------------------ 快照（前端 / worker）
+    def snapshot(self, with_jobs: bool = True) -> dict:
+        gpus = []
+        for n in self.cluster.nodes:
+            for g in n.gpus:
+                gpus.append({
+                    "id": g.id, "node": g.node, "model": g.model.name, "domain": g.domain, "healthy": g.healthy,
+                    "mem": g.model.mem, "mode": g.mode, "reserved": self.reservations.get(g.id, (None,))[0],
+                    "allocs": [{"job": a.job_id, "group": self.jobs[a.job_id].spec.group, "mem": a.mem,
+                                "share": round(a.share, 3), "slices": a.slices,
+                                "phase": self.jobs[a.job_id].phase.value if self.jobs[a.job_id].phase else None}
+                               for a in g.allocs.values()],
+                })
+        snap = {"t": round(self.now, 2), "policy": self.scheduler.describe(), "gpus": gpus,
+                "groups": self.metrics.group_status(), "kpi": self.metrics.live_kpi(),
+                "policy_state": self.scheduler.queue.state(self.view()) if self.pending or self.running else {}}
+        if with_jobs:
+            snap["pending"] = [job_public(s, self.now) for s in self.pending.values()]
+            snap["running"] = [job_public(s, self.now) for s in self.running.values()]
+        return snap
 
 
 def _job_brief(s: JobState) -> dict:
