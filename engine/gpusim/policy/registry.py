@@ -6,7 +6,9 @@ from typing import Callable
 
 from .base import Scheduler
 from .place import BestFit, FirstFit, Pack, Topology, TopoHetero
+from .preempt import EDFPreempt, MLFQPreempt, PriorityPreempt
 from .queue_basic import EDF, FCFS, SJF, PriorityAging
+from .queue_fair import DRF, MLFQ, FairShare, Stride
 
 PLACEMENTS = {"firstfit": FirstFit, "bestfit": BestFit, "topo": Topology, "topo_hetero": TopoHetero, "pack": Pack}
 
@@ -40,9 +42,36 @@ def _priority():
     return Scheduler("priority", PriorityAging(), FirstFit(), backfill="greedy", label="Priority+Aging")
 
 
-@preset("edf", "EDF（最早截止优先）")
+@preset("priority_preempt", "优先级 + 老化 + 抢占")
+def _priority_preempt():
+    return Scheduler("priority_preempt", PriorityAging(), Topology(), backfill="greedy",
+                     preempt=PriorityPreempt(), label="Priority+Preempt")
+
+
+@preset("edf", "EDF + DDL 抢占")
 def _edf():
-    return Scheduler("edf", EDF(), FirstFit(), backfill="greedy", label="EDF")
+    return Scheduler("edf", EDF(), Topology(), backfill="greedy", preempt=EDFPreempt(), label="EDF")
+
+
+@preset("mlfq", "MLFQ（Tiresias 式 LAS + 抢占）")
+def _mlfq():
+    q = MLFQ()
+    return Scheduler("mlfq", q, Topology(), backfill="greedy", preempt=MLFQPreempt(q), label="MLFQ")
+
+
+@preset("fairshare", "Fair-share（Slurm 式衰减用量）")
+def _fairshare():
+    return Scheduler("fairshare", FairShare(), Topology(), backfill="easy", label="Fair-share")
+
+
+@preset("stride", "Stride（按配额分票）")
+def _stride():
+    return Scheduler("stride", Stride(), Topology(), backfill="greedy", label="Stride")
+
+
+@preset("drf", "DRF（主导资源公平）")
+def _drf():
+    return Scheduler("drf", DRF(), Topology(), backfill="greedy", label="DRF")
 
 
 def make(name: str) -> Scheduler:

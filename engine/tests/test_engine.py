@@ -14,7 +14,7 @@ from conftest import Scripted, preempt, spec, start
 
 # ------------------------------------------------------------------ 全流程不变量
 
-@pytest.mark.parametrize("policy", list(PRESETS))
+@pytest.mark.parametrize("policy", list(PRESETS) + ["sjf@pack", "mlfq@pack", "fcfs_easy@bestfit", "drf@topo_hetero"])
 def test_invariants_hold_for_every_policy(policy):
     """每个策略跑一遍基准场景：每个时间步都检查显存不超分、gang 拿齐、模式不冲突。"""
     eng, sc, _ = build_engine("baseline_day", policy)
