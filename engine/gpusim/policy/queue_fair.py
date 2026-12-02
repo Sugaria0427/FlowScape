@@ -47,8 +47,24 @@ class FairShare(QueuePolicy):
     label = "公平份额（衰减）"
     periodic = True
 
+    def factors(self, view: SchedulerView) -> dict[str, float]:
+        tot_u = sum(u.decayed for u in view.usage.values()) or 1.0
+        wsum = sum(g.weight for g in view.groups.values())
+        return {gid: 2 ** (-(view.usage[gid].decayed / tot_u) / (g.weight / wsum)) for gid, g in view.groups.items()}
 
+    def order(self, pending, view):
+        f = self.factors(view)
+        out = []
+        for j in pending:
+            age = min(1.0, j.wait_time / (24 * H))
+            score = f[j.group] + 0.1 * age
+            out.append(Scored(j, score, {"fs_factor": round(f[j.group], 3), "age": round(age, 3),
+                                         "why": f"组公平因子 {f[j.group]:.2f}（历史用量越少越高）"}))
+        out.sort(key=lambda s: (-s.score, s.job.submit))
+        return out
 
+    def state(self, view):
+        return {"fs_factor": {k: round(v, 4) for k, v in self.factors(view).items()}}
 
 
 class Stride(QueuePolicy):
