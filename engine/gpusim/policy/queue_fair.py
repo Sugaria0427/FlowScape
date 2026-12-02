@@ -1,0 +1,76 @@
+"""多级反馈与公平类排队策略：MLFQ（LAS）/ Fair-share / Stride / DRF。"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from ..model.job import JobInfo
+from .base import QueuePolicy, Scored, SchedulerView
+
+H = 3600.0
+
+
+class MLFQ(QueuePolicy):
+    """多级反馈队列（按已获得服务量降级，Tiresias 的离散化 LAS 思想）。
+
+    不需要预先知道任务时长：刚来的任务在最高级，跑得越久级别越低；
+    等待过久（超过已运行时长的 STARVE 倍）的任务提回最高级，防止饿死。
+    """
+
+    name = "mlfq"
+    label = "多级反馈队列"
+    periodic = True
+    THRESH = (1 * H, 4 * H, 16 * H)  # 每卡归一化服务量阈值（V100·小时）
+    STARVE = 3.0
+
+    def level(self, j: JobInfo) -> int:
+        per_gpu = j.attained / max(j.gpu_count, 1)
+        lv = sum(1 for t in self.THRESH if per_gpu >= t)
+        if lv > 0 and j.wait_time > max(H, self.STARVE * per_gpu):
+            return 0
+        return lv
+
+    def order(self, pending, view):
+        out = []
+        for j in pending:
+            lv = self.level(j)
+            out.append(Scored(j, lv, {"level": lv, "attained_h": round(j.attained / H, 2),
+                                      "why": f"第 {lv} 级队列（已获服务 {j.attained / H:.1f} V100·h）"}))
+        out.sort(key=lambda s: (s.score, s.job.submit))
+        return out
+
+
+class FairShare(QueuePolicy):
+    """Slurm 风格公平份额：F = 2^(-历史用量占比 / 应得占比)，历史用量按半衰期衰减。"""
+
+    name = "fairshare"
+    label = "公平份额（衰减）"
+    periodic = True
+
+
+
+
+
+class Stride(QueuePolicy):
+    """步长调度（比例份额）：各组票数 = 配额权重，每次派发按"申请量"推进该组的 pass。
+
+    与 CFS 的区别：按申请的卡数 × walltime 记账（预付费），不看实际消耗。
+    """
+
+    name = "stride"
+    label = "步长调度（比例份额）"
+    BIG = 10000.0
+
+
+
+
+
+
+
+
+class DRF(QueuePolicy):
+    """加权主导资源公平：资源 = 卡数 + 显存，主导份额最小的组先上。"""
+
+    name = "drf"
+    label = "主导资源公平"
+
