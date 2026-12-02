@@ -77,11 +77,46 @@ class Stride(QueuePolicy):
     label = "步长调度（比例份额）"
     BIG = 10000.0
 
+    def __init__(self):
+        self.passes: dict[str, float] = {}
+        self._active: set[str] = set()
 
+    def _stride(self, view, gid) -> float:
+        return self.BIG / view.groups[gid].weight
 
+    def _charge(self, j: JobInfo) -> float:
+        return j.gpu_count * j.walltime / H
 
+    def order(self, pending, view):
+        by_g: dict[str, list[JobInfo]] = defaultdict(list)
+        for j in sorted(pending, key=lambda j: (j.submit, j.id)):
+            by_g[j.group].append(j)
+        # 重新加入的组：pass 对齐到当前活跃组的最小值（标准 stride 的 rejoin 规则），不能靠闲置"攒票"
+        active = {r.group for r in view.running} | set(by_g)
+        prev = [self.passes[g] for g in self._active if g in self.passes]
+        floor = min(prev) if prev else (min(self.passes.values()) if self.passes else 0.0)
+        for g in by_g:
+            if g not in self._active:
+                self.passes[g] = max(self.passes.get(g, floor), floor)
+        self._active = active
+        local = {g: self.passes[g] for g in by_g}
+        out = []
+        while by_g:
+            gid = min(by_g, key=lambda g: (local[g], g))
+            j = by_g[gid].pop(0)
+            out.append(Scored(j, local[gid], {"pass": round(local[gid], 1),
+                                              "why": f"组 pass 值 {local[gid]:.0f} 最小（票数 {view.groups[gid].weight:.0f}）"}))
+            local[gid] += self._stride(view, gid) * self._charge(j)
+            if not by_g[gid]:
+                del by_g[gid]
+        return out
 
+    def on_start(self, job, view):
+        base = min(self.passes.values()) if self.passes else 0.0
+        self.passes[job.group] = self.passes.get(job.group, base) + self._stride(view, job.group) * self._charge(job)
 
+    def state(self, view):
+        return {"pass": {k: round(v, 1) for k, v in self.passes.items()}}
 
 
 class DRF(QueuePolicy):
