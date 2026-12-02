@@ -97,6 +97,30 @@ class Engine:
     # ------------------------------------------------------------ 事件处理
 
 
+    def _phase_end(self, s: JobState) -> None:
+        if s.phase == Phase.STARTING:
+            s.productive_start = self.now
+            self._set_phase(s, Phase.RUNNING)
+            self._recompute(s)
+            self.emit("phase", job=s.id, phase="running", rate=round(s.rate, 3))
+        elif s.phase == Phase.CKPT:
+            self._flush(s)
+            s.ckpt_progress = s.progress
+            s.last_ckpt_time = self.now
+            s.run_since_ckpt = 0.0
+            self.emit("ckpt", job=s.id, progress=round(s.progress / s.spec.work, 4))
+            if s.pending_preempt is not None:
+                self._requeue(s, "preempted")
+            else:
+                self._set_phase(s, Phase.RUNNING)
+                self._recompute(s)
+        elif s.phase == Phase.PREEMPTING:
+            self._flush(s)
+            if s.spec.checkpointable:
+                s.ckpt_progress = s.progress
+                s.last_ckpt_time = self.now
+                s.run_since_ckpt = 0.0
+            self._requeue(s, "preempted")
 
     # ------------------------------------------------------------ 调度
     def view(self) -> SchedulerView:
@@ -251,8 +275,75 @@ class Engine:
                   link=pl.link, guaranteed=d.guaranteed, migrated=migrated, startup_s=round(startup, 1),
                   resume=round(s.run_p0, 4), explain=d.explain)
 
+    def _begin_preempt(self, s: JobState, d: Decision) -> None:
+        s.pending_preempt = {"beneficiary": d.beneficiary, "explain": d.explain}
+        s.preempt_count += 1
+        until = self.now + RESERVE_HOLD_S
+        if s.phase == Phase.CKPT:
+            grace = (s.phase_end or self.now) - self.now  # 正在存盘：存完就让出
+        elif s.phase == Phase.STARTING:
+            grace = 0.0
+        elif s.spec.checkpointable:
+            grace = self.cluster.save_time(s.spec.mem)
+        else:
+            grace = KILL_GRACE_S
+        for gid in d.reserve:
+            self.reservations[gid] = (d.beneficiary, until + grace)
+        self.emit("preempt", job=s.id, group=s.spec.group, beneficiary=d.beneficiary, grace_s=round(grace, 1),
+                  killed=not s.spec.checkpointable, explain=d.explain)
+        if s.phase == Phase.STARTING:
+            self._requeue(s, "preempted")
+        elif s.phase == Phase.RUNNING:
+            self._set_phase(s, Phase.PREEMPTING, grace, note="被抢占")
 
+    def _requeue(self, s: JobState, reason: str) -> None:
+        self._flush(s)
+        if s.segments and s.segments[-1].end is None:
+            s.segments[-1].end = self.now
+        rolled = s.progress - s.ckpt_progress
+        s.lost_work += rolled
+        s.acc_lost += s.run_since_ckpt
+        s.run_since_ckpt = 0.0
+        s.progress = s.ckpt_progress
+        gpus = list(s.gpus)
+        self._release(s)
+        s.status = Status.PENDING
+        s.phase = None
+        s.rate = 0.0
+        s.version += 1
+        s.pending_preempt = None
+        if reason == "node_down":
+            s.fail_count += 1
+            if s.fail_count > MAX_FAILS:
+                s.status = Status.FAILED
+                s.finish_time = self.now
+                s.end_reason = "多次节点故障"
+                self.emit("fail", job=s.id, group=s.spec.group)
+                return
+        s.queue_since = self.now
+        self.pending[s.id] = s
+        u = self.usage[s.spec.group]
+        u.pending_jobs += 1
+        u.pending_gpus += s.spec.gpu_count
+        self.emit("requeue", job=s.id, group=s.spec.group, reason=reason, gpus=gpus,
+                  lost_work=round(rolled, 1), progress=round(s.progress / s.spec.work, 4))
 
+    def _terminate(self, s: JobState, status: Status, reason: str) -> None:
+        self._flush(s)
+        if s.segments and s.segments[-1].end is None:
+            s.segments[-1].end = self.now
+        gpus = list(s.gpus)
+        self._release(s)
+        s.status = status
+        s.phase = None
+        s.finish_time = self.now
+        s.end_reason = reason
+        s.version += 1
+        if status == Status.DONE:
+            run_time = self.now - (s.run_start or self.now)
+            self.user_hist[s.spec.user].append(run_time / s.spec.walltime)
+        self.emit("finish" if status == Status.DONE else "timeout", job=s.id, group=s.spec.group, gpus=gpus,
+                  jct=round(self.now - s.spec.submit, 1), ddl_missed=s.ddl_missed)
 
     # ------------------------------------------------------------ 控制事件
 
