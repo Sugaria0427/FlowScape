@@ -125,3 +125,31 @@ class DRF(QueuePolicy):
     name = "drf"
     label = "主导资源公平"
 
+    def order(self, pending, view):
+        c = view.cluster
+        tot_g = max(1, len(c.healthy_gpus()))
+        tot_m = sum(g.model.mem for g in c.healthy_gpus()) or 1.0
+        wsum = sum(g.weight for g in view.groups.values())
+        held_g: dict[str, float] = defaultdict(float)
+        held_m: dict[str, float] = defaultdict(float)
+        for r in view.running:
+            held_g[r.group] += r.hold_weight
+            held_m[r.group] += r.gpu_count * r.mem
+        by_g: dict[str, list[JobInfo]] = defaultdict(list)
+        for j in sorted(pending, key=lambda j: (j.submit, j.id)):
+            by_g[j.group].append(j)
+
+        def dom(gid):
+            return max(held_g[gid] / tot_g, held_m[gid] / tot_m) / (view.groups[gid].weight / wsum)
+
+        out = []
+        while by_g:
+            gid = min(by_g, key=lambda g: (dom(g), g))
+            j = by_g[gid].pop(0)
+            d = dom(gid)
+            out.append(Scored(j, d, {"dominant_share": round(d, 3), "why": f"组主导份额 {d:.2f}（按权重归一）最低"}))
+            held_g[gid] += j.gpu_count
+            held_m[gid] += j.gpu_count * j.mem
+            if not by_g[gid]:
+                del by_g[gid]
+        return out
