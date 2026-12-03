@@ -1,0 +1,11 @@
+{
+  "title": "DDL 来袭",
+  "description": "会议截稿前一天：投会议组第 20–32 小时集中提交带截止时间的冲刺任务（到达率 ×5），同时本科课设组作业截止前小任务暴增。",
+  "duration_h": 48,
+  "load": 1.0,
+  "seed": 1,
+  "events": [
+    {"kind": "burst", "group": "conf", "at_h": 20, "dur_h": 12, "factor": 5, "mix": {"ddl": 0.85, "debug": 0.15}},
+    {"kind": "burst", "group": "ug", "at_h": 30, "dur_h": 6, "factor": 4}
+  ]
+}

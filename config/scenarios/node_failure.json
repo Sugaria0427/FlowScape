@@ -1,0 +1,11 @@
+{
+  "title": "节点故障",
+  "description": "第 10 小时 A100-80G 节点宕机 6 小时，第 30 小时 H100 节点宕机 2 小时：上面的任务回滚到最近 checkpoint 重新排队，检验调度器的恢复能力与 checkpoint 的价值。",
+  "duration_h": 48,
+  "load": 1.0,
+  "seed": 1,
+  "events": [
+    {"kind": "node_down", "node": "node2", "at_h": 10, "dur_h": 6},
+    {"kind": "node_down", "node": "node1", "at_h": 30, "dur_h": 2}
+  ]
+}
