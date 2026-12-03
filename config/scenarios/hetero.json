@@ -1,0 +1,16 @@
+{
+  "title": "异构集群",
+  "description": "高端卡少、消费级卡多（4×H100 + 8×A100-40G + 16×RTX4090 + 12×RTX3090），检验放置策略是否把快卡留给真正需要的重任务。",
+  "duration_h": 48,
+  "load": 0.9,
+  "seed": 1,
+  "nodes": [
+    {"name": "node1", "inter": "ib",  "model": "H100-80G", "count": 4, "nvlink_domain": 4},
+    {"name": "node2", "inter": "ib",  "model": "A100-40G", "count": 8, "nvlink_domain": 4},
+    {"name": "node3", "inter": "eth", "model": "RTX4090",  "count": 8, "nvlink_domain": 0},
+    {"name": "node4", "inter": "eth", "model": "RTX4090",  "count": 8, "nvlink_domain": 0},
+    {"name": "node5", "inter": "eth", "model": "RTX3090",  "count": 6, "nvlink_domain": 0},
+    {"name": "node6", "inter": "eth", "model": "RTX3090",  "count": 6, "nvlink_domain": 0}
+  ],
+  "events": []
+}

@@ -30,7 +30,8 @@ def run_scenario(scenario_name: str, policy: str, seed: int | None = None, load:
     eng, sc, jobs = build_engine(scenario_name, policy, seed, load, record_events)
     eng.run(sc["duration_h"] * 3600, drain=drain_h * 3600)
     summary = eng.metrics.summary
-    summary.update({"scenario": sc["name"], "seed": seed if seed is not None else sc.get("seed", 1),
+    summary["policy_desc"] = summary.pop("policy")
+    summary.update({"scenario": sc["name"], "policy": policy, "seed": seed if seed is not None else sc.get("seed", 1),
                     "load": load if load is not None else sc.get("load", 1.0),
                     "wall_s": round(time.perf_counter() - t0, 2)})
     out = {"summary": summary, "timeseries": eng.metrics.samples, "jobs": eng.metrics.job_records()}

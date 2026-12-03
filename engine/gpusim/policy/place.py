@@ -170,7 +170,7 @@ class Pack(PlacementPolicy):
         total = view.cluster.mig_slices_total
         mig, mps, fresh = [], [], []
         for s in fs.slots.values():
-            if not s.usable_by(job.id):
+            if not s.usable_by(job):
                 continue
             if s.allocs:
                 if s.mode == "mig":

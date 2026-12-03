@@ -142,7 +142,7 @@ class Metrics:
             "eff_util": round(r["progress"] / r["cap"], 4) if r["cap"] else 0,
             "queue": len(eng.pending), "pending_gpus": sum(u.pending_gpus for u in eng.usage.values()),
             "running": len(eng.running),
-            "groups": {gid: {"held": round(u.held_gpus, 2), "pending": u.pending_jobs,
+            "groups": {gid: {"held": round(u.held_gpus, 2), "pending": u.pending_jobs, "pending_gpus": u.pending_gpus,
                              "attained_h": round(u.attained / 3600, 3)} for gid, u in eng.usage.items()},
         }
         st = eng.scheduler.queue.state(eng.view()) if (eng.pending or eng.running) else {}

@@ -1,0 +1,13 @@
+{
+  "title": "昼夜潮汐",
+  "description": "CV 组白天猛用、强化学习组夜里猛用，各自的配额在对方活跃时段大量闲置——检验借卡与回收能否把潮汐里的空闲卡用起来。",
+  "duration_h": 72,
+  "load": 1.0,
+  "seed": 1,
+  "group_overrides": {
+    "cv": {"rate_per_h": 4.2},
+    "rl": {"rate_per_h": 3.4, "weight": 20},
+    "nlp": {"rate_per_h": 0.7, "weight": 25}
+  },
+  "events": []
+}

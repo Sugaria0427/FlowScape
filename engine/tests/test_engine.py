@@ -14,7 +14,7 @@ from conftest import Scripted, preempt, spec, start
 
 # ------------------------------------------------------------------ 全流程不变量
 
-@pytest.mark.parametrize("policy", list(PRESETS))
+@pytest.mark.parametrize("policy", list(PRESETS) + ["sjf@pack", "mlfq@pack", "fcfs_easy@bestfit", "drf@topo_hetero"])
 def test_invariants_hold_for_every_policy(policy):
     """每个策略跑一遍基准场景：每个时间步都检查显存不超分、gang 拿齐、模式不冲突。"""
     eng, sc, _ = build_engine("baseline_day", policy)
@@ -40,6 +40,21 @@ def test_occupancy_accounting_matches_cluster_integral():
     assert per_job == pytest.approx(eng.metrics.I["busy"], rel=1e-6)
     for s in eng.jobs.values():
         assert s.acc_lost <= s.acc_running + 1e-6
+
+
+@pytest.mark.parametrize("scenario", ["nlp_flood", "tide"])
+def test_hcfs_never_preempts_guaranteed_jobs(scenario):
+    """HCFS 只回收机会型（借卡）任务：每次抢占的牺牲者，最近一次启动时都不是保证型。"""
+    r = run_scenario(scenario, "hcfs", record_events=True)
+    last_start = {}
+    n_pre = 0
+    for e in r["events"]:
+        if e["ev"] == "start":
+            last_start[e["job"]] = e
+        elif e["ev"] == "preempt":
+            n_pre += 1
+            assert last_start[e["job"]]["guaranteed"] is False, f"保证型任务 #{e['job']} 被抢占"
+    assert n_pre > 0, "场景里应当发生过回收，否则此测试没有意义"
 
 
 # ------------------------------------------------------------------ 视角隔离

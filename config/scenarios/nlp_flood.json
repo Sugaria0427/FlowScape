@@ -1,0 +1,11 @@
+{
+  "title": "NLP 组刷屏",
+  "description": "第 9 小时起 NLP 大模型组集中提交大量多卡训练（到达率 ×8，持续 6 小时），检验一个组猛刷队列时其他组是否被饿死。",
+  "duration_h": 48,
+  "load": 1.0,
+  "seed": 1,
+  "events": [
+    {"kind": "burst", "group": "nlp", "at_h": 9, "dur_h": 6, "factor": 8,
+     "mix": {"train_dist": 0.6, "train": 0.4}}
+  ]
+}
