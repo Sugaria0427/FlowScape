@@ -200,17 +200,128 @@ def _runs(out_dir: Path) -> dict[tuple, dict]:
     return res
 
 
+def plot_wait_cdf(runs, figs: Path, focus: list[str]) -> list[Path]:
+    out = []
+    by_scen = defaultdict(dict)
+    for (s, p, _, _), r in runs.items():
+        by_scen[s][p] = r
+    for s, pr in sorted(by_scen.items()):
+        pols = [p for p in focus if p in pr][:5]
+        if len(pols) < 2:
+            continue
+        fig, ax = plt.subplots(figsize=(6, 3.4))
+        for i, p in enumerate(pols):
+            w = sorted(j["queue_time"] / 3600 for j in pr[p]["jobs"] if j["status"] == "done")
+            ys = [(k + 1) / len(w) for k in range(len(w))]
+            ax.plot(w, ys, color=SERIES[i], lw=2 if is_ours(p) else 1.4, label=p)
+        ax.set_xscale("symlog", linthresh=0.1)
+        ax.set_xlabel("排队等待（小时，对数）")
+        ax.set_ylabel("累计比例")
+        ax.legend(fontsize=7)
+        ax.set_title(f"{s}：等待时间分布（CDF）")
+        p_ = figs / f"cdf_wait_{s}.png"
+        fig.savefig(p_)
+        plt.close(fig)
+        out.append(p_)
+    return out
 
 
+def plot_share_timeline(runs, figs: Path, focus: list[str]) -> list[Path]:
+    out = []
+    by_scen = defaultdict(dict)
+    for (s, p, _, _), r in runs.items():
+        by_scen[s][p] = r
+    for s, pr in sorted(by_scen.items()):
+        pols = [p for p in focus if p in pr][:4]
+        if not pols:
+            continue
+        fig, axes = plt.subplots(len(pols), 1, figsize=(7.5, 2.1 * len(pols)), sharex=True, squeeze=False)
+        for ax, p in zip([a[0] for a in axes], pols):
+            ts = pr[p]["timeseries"]
+            groups = pr[p]["summary"]["groups"]
+            t = [x["t"] / 3600 for x in ts]
+            order = [g for g in GROUP_ORDER if g in groups]
+            ys = [[x["groups"][g]["held"] for x in ts] for g in order]
+            ax.stackplot(t, ys, colors=GROUP_COLORS[: len(order)], labels=[groups[g]["name"] for g in order],
+                         edgecolor="white", linewidth=0.3)
+            ax.set_ylabel("占用卡数")
+            ax.set_title(p, loc="left")
+            ax.set_xlim(0, pr[p]["summary"]["duration_h"])
+        axes[0][0].legend(ncol=6, fontsize=7, loc="lower center", bbox_to_anchor=(0.5, 1.12))
+        axes[-1][0].set_xlabel("仿真时间（小时）")
+        fig.suptitle(f"{s}：各课题组占用卡数随时间变化", color=INK, y=1.02)
+        fig.tight_layout()
+        p_ = figs / f"timeline_share_{s}.png"
+        fig.savefig(p_)
+        plt.close(fig)
+        out.append(p_)
+    return out
 
 
 # ------------------------------------------------------------------ 6. 负载扫描
 
 
+def plot_load_sweep(rows, figs: Path, focus: list[str]) -> list[Path]:
+    loads = sorted({r["load"] for r in rows if r["load"] not in ("", "None")}, key=float)
+    if len(loads) < 2:
+        return []
+    out = []
+    for m in ["avg_wait_min", "min_group_satisfaction", "throughput_h"]:
+        agg = _agg(rows, ("scenario", "policy", "load"), m)
+        for s in sorted({r["scenario"] for r in rows}):
+            fig, ax = plt.subplots(figsize=(5, 3.2))
+            for i, p in enumerate([p for p in focus if any(k[1] == p for k in agg)][:5]):
+                xs = [float(l) for l in loads if (s, p, l) in agg]
+                ys = [agg[(s, p, l)][0] for l in loads if (s, p, l) in agg]
+                ax.plot(xs, ys, marker="o", ms=4, color=SERIES[i], lw=2 if is_ours(p) else 1.4, label=p)
+            ax.set_xlabel("负载系数")
+            ax.set_ylabel(METRIC_LABEL[m][0])
+            ax.legend(fontsize=7)
+            ax.set_title(f"{s}：负载扫描")
+            p_ = figs / f"load_{m}_{s}.png"
+            fig.savefig(p_)
+            plt.close(fig)
+            out.append(p_)
+    return out
 
 
 # ------------------------------------------------------------------ Markdown 表
 
 
+def write_tables(rows, out_dir: Path) -> Path:
+    metrics = KEY_METRICS
+    p = out_dir / "tables.md"
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("# 实验结果（均值 ± 标准差，按种子聚合）\n")
+        for s in sorted({r["scenario"] for r in rows}):
+            rs = [r for r in rows if r["scenario"] == s]
+            f.write(f"\n## {s}\n\n| 策略 | " + " | ".join(METRIC_LABEL[m][0] for m in metrics) + " |\n")
+            f.write("|" + "---|" * (len(metrics) + 1) + "\n")
+            aggs = {m: _agg(rs, ("policy",), m) for m in metrics}
+            for pol in _policy_order(rs):
+                cells = []
+                for m in metrics:
+                    mu, sd = aggs[m].get((pol,), (0, 0))
+                    cells.append(f"{mu:.3g} ± {sd:.2g}")
+                name = f"**{pol}**" if is_ours(pol) else pol
+                f.write(f"| {name} | " + " | ".join(cells) + " |\n")
+    return p
 
 
+def make_all(out_dir: str, focus: list[str] | None = None) -> list[Path]:
+    _setup_font()
+    out = Path(out_dir)
+    figs = out / "figs"
+    figs.mkdir(exist_ok=True)
+    rows = _read_csv(out / "summary.csv")
+    grows = _read_csv(out / "groups.csv")
+    hrows = _read_csv(out / "gpu_hours.csv")
+    pols = _policy_order(rows)
+    focus = focus or ([p for p in pols if p == "hcfs"] + [p for p in ("stride", "drf", "mlfq", "fcfs_easy", "fairshare") if p in pols])
+    made = plot_metric_bars(rows, figs) + plot_group_heatmaps(grows, figs) + plot_gpu_hours(hrows, figs)
+    made += plot_load_sweep(rows, figs, focus)
+    if (out / "runs").exists():
+        runs = _runs(out)
+        made += plot_wait_cdf(runs, figs, focus) + plot_share_timeline(runs, figs, focus)
+    made.append(write_tables(rows, out))
+    return made
