@@ -41,7 +41,7 @@ class SchedulerView:
     groups: dict[str, "GroupProfile"]
     usage: dict[str, GroupUsage]
     user_attained: dict[str, float]
-    reservations: dict[str, tuple[int, float]]  # gpu_id -> (为哪个任务预留, 到期时间)
+    reservations: dict[str, tuple]  # gpu_id -> (为哪个任务预留, 到期时间, 预计腾空时刻)
     user_history: dict[str, float]  # 用户历史"实际运行时长 / walltime"均值
 
     @property
@@ -62,9 +62,9 @@ class SchedulerView:
 
 
 class GpuSlot:
-    __slots__ = ("id", "node", "domain", "model", "healthy", "free_mem", "allocs", "reserved_for")
+    __slots__ = ("id", "node", "domain", "model", "healthy", "free_mem", "allocs", "reserved_for", "shadow", "now")
 
-    def __init__(self, g, reserved_for):
+    def __init__(self, g, reserved_for, shadow=None, now=0.0):
         self.id = g.id
         self.node = g.node
         self.domain = g.domain
@@ -73,6 +73,8 @@ class GpuSlot:
         self.free_mem = g.free_mem
         self.allocs: dict[int, Alloc] = dict(g.allocs)
         self.reserved_for = reserved_for
+        self.shadow = shadow  # 排空预留的预计腾空时刻：在此之前能跑完的任务可以回填
+        self.now = now
 
     def clone(self) -> "GpuSlot":
         c = object.__new__(GpuSlot)
@@ -93,15 +95,20 @@ class GpuSlot:
     def demand_sum(self) -> float:
         return sum(a.share for a in self.allocs.values())
 
-    def usable_by(self, job_id: int) -> bool:
-        return self.healthy and (self.reserved_for is None or self.reserved_for == job_id)
+    def usable_by(self, job: JobInfo) -> bool:
+        if not self.healthy:
+            return False
+        if self.reserved_for is None or self.reserved_for == job.id:
+            return True
+        # EASY 式回填：预计腾空前就能跑完（按 walltime 估计）的任务可以先用预留卡
+        return self.shadow is not None and self.now + job.walltime <= self.shadow
 
     def exclusive_ok(self, job: JobInfo) -> bool:
-        return self.usable_by(job.id) and not self.allocs and self.model.mem >= job.mem
+        return self.usable_by(job) and not self.allocs and self.model.mem >= job.mem
 
     def mig_ok(self, job: JobInfo, total_slices: int = 7) -> int | None:
         """能以 MIG 切片放下则返回切片数。"""
-        if not (job.shareable and self.model.mig and self.usable_by(job.id)):
+        if not (job.shareable and self.model.mig and self.usable_by(job)):
             return None
         if self.allocs and self.mode != "mig":
             return None
@@ -111,7 +118,7 @@ class GpuSlot:
         return n
 
     def mps_ok(self, job: JobInfo, max_tenants: int = 4, max_demand: float = 1.2) -> bool:
-        if not (job.shareable and self.model.mps and self.usable_by(job.id)):
+        if not (job.shareable and self.model.mps and self.usable_by(job)):
             return False
         if self.allocs and self.mode != "mps":
             return False
@@ -142,8 +149,9 @@ class FreeState:
             self.slots = _slots
             return
         now = view.now
-        res = {gid: jid for gid, (jid, until) in view.reservations.items() if until > now}
-        self.slots: dict[str, GpuSlot] = {g.id: GpuSlot(g, res.get(g.id)) for g in view.cluster.gpu_list}
+        res = {gid: (jid, shadow) for gid, (jid, until, shadow) in view.reservations.items() if until > now}
+        self.slots: dict[str, GpuSlot] = {
+            g.id: GpuSlot(g, *res.get(g.id, (None, None)), now=now) for g in view.cluster.gpu_list}
 
     def copy(self) -> "FreeState":
         return FreeState(_slots={k: s.clone() for k, s in self.slots.items()})
