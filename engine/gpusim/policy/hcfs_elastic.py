@@ -160,9 +160,33 @@ class HCFSReclaim(PreemptPolicy):
     name = "hcfs_reclaim"
     max_per_round = 3
 
+    def __init__(self, q: HCFSElastic):
+        self.q = q
 
+    def _over(self, view: SchedulerView, gid: str) -> float:
+        return view.usage[gid].held_gpus - view.entitled_gpus(gid)
 
+    def wants(self, job, view):
+        # 受益者必须在配额内（它启动后是保证型）
+        return job.wait_time > 120 and not self.q.over_quota_after(job, view)
 
+    def can_victimize(self, victim, job, view):
+        return (not victim.guaranteed and victim.group != job.group and self._over(view, victim.group) > 1e-6)
 
+    def victim_key(self, victim, cost, view):
+        return (cost["cost_gpu_s"], -self._over(view, victim.group), -self.q.vr_g[victim.group])
 
+    def benefit(self, job, view):
+        ent = view.entitled_gpus(job.group)
+        debt = max(0.0, ent - view.usage[job.group].held_gpus) / max(ent, 1e-6)
+        gain = job.gpu_count * max(job.wait_time, 600.0) * (1.0 + 2.0 * debt)
+        return gain, {"quota_debt": round(debt, 3), "wait_s": round(job.wait_time, 1)}
 
+    def plan(self, view, fs, blocked, placement):
+        out = super().plan(view, fs, blocked, placement)
+        for d in out:
+            v = next((r for r in view.running if r.id == d.job_id), None)
+            if v is not None:
+                d.explain["reason"] = (f"{view.groups[v.group].name}超出配额 {self._over(view, v.group):.1f} 卡，"
+                                       f"该任务是机会型借卡")
+        return out
