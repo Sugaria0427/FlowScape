@@ -206,6 +206,10 @@ class QueuePolicy:
     def on_start(self, job: JobInfo, view: SchedulerView) -> None:
         pass
 
+    def admit(self, job: JobInfo, view: SchedulerView) -> bool:
+        """放置前的准入检查（如超配额的不可抢占长任务需等配额），默认放行。"""
+        return True
+
     def classify(self, job: JobInfo, view: SchedulerView, fs: FreeState) -> bool:
         """是否以保证型启动（默认：不可抢占的任务视为保证型）。"""
         return not job.preemptible
@@ -391,6 +395,8 @@ class Scheduler:
                 continue
             if reservation is not None and not self._backfill_ok(job, reservation, view):
                 blocked.append(sc)
+                continue
+            if not self.queue.admit(job, view):
                 continue
             pl = self.placement.place(job, fs, view)
             if pl is None:
