@@ -117,6 +117,17 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--plots", action="store_true", help="跑完直接出图")
     e.set_defaults(fn=cmd_experiment)
 
+    g = sub.add_parser("genconf", help="导出给 C 生成器进程读取的纯文本画像")
+    g.add_argument("scenario", nargs="?", default="baseline_day")
+    g.set_defaults(fn=lambda a: sys.stdout.write(__import__("gpusim.workload.genconf", fromlist=["export"]).export(a.scenario)))
+
+    w = sub.add_parser("worker", help="作为 flowscaped 子进程运行（stdin/stdout JSON 行）")
+    w.add_argument("--scenario", default="baseline_day")
+    w.add_argument("--policy", default="hcfs")
+    w.add_argument("--id", type=int, default=0)
+    w.set_defaults(fn=lambda a: __import__("gpusim.worker", fromlist=["main"]).main(
+        ["--scenario", a.scenario, "--policy", a.policy, "--id", str(a.id)]))
+
     pl = sub.add_parser("plots", help="对已有实验目录重新出图")
     pl.add_argument("dir")
     pl.add_argument("--focus", help="CDF/时间线/负载扫描重点对比的策略，逗号分隔（≤5）")
