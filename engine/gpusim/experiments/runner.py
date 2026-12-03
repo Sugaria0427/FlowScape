@@ -80,3 +80,14 @@ def write_csv(results: list[dict], out: Path) -> None:
             w.writerow([s["scenario"], s["policy"], s["load"], s["seed"]] + [s["gpu_h"][k] for k in keys])
 
 
+def aggregate(results: list[dict], metrics: list[str]) -> dict[tuple, dict[str, tuple[float, float]]]:
+    """按 (场景, 策略, 负载) 聚合多种子：返回均值与标准差。"""
+    from statistics import mean, pstdev
+
+    buckets: dict[tuple, list[dict]] = {}
+    for s in results:
+        buckets.setdefault((s["scenario"], s["policy"], s["load"]), []).append(s)
+    out = {}
+    for k, ss in buckets.items():
+        out[k] = {m: (mean(x[m] for x in ss), pstdev([x[m] for x in ss]) if len(ss) > 1 else 0.0) for m in metrics}
+    return out
