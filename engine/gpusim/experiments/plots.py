@@ -87,21 +87,117 @@ def _policy_order(rows: list[dict]) -> list[str]:
 # ------------------------------------------------------------------ 1. 各指标 × 各场景 小多图
 
 
+def plot_metric_bars(rows, figs: Path) -> list[Path]:
+    out = []
+    scens = sorted({r["scenario"] for r in rows})
+    pols = _policy_order(rows)
+    for m in KEY_METRICS:
+        label, higher = METRIC_LABEL[m]
+        agg = _agg(rows, ("scenario", "policy"), m)
+        ncol = min(3, len(scens))
+        nrow = (len(scens) + ncol - 1) // ncol
+        fig, axes = plt.subplots(nrow, ncol, figsize=(3.6 * ncol, 0.28 * len(pols) * nrow + 0.9 * nrow), squeeze=False)
+        for i, s in enumerate(scens):
+            ax = axes[i // ncol][i % ncol]
+            vals = [agg.get((s, p), (0, 0)) for p in pols]
+            colors = [HIGHLIGHT if is_ours(p) else NEUTRAL for p in pols]
+            y = range(len(pols))
+            ax.barh(y, [v[0] for v in vals], xerr=[v[1] for v in vals], color=colors, height=0.62,
+                    error_kw={"elinewidth": 0.8, "ecolor": MUTED, "capsize": 1.5})
+            ax.set_yticks(list(y), pols)
+            ax.invert_yaxis()
+            ax.set_title(s)
+            ax.grid(axis="y", visible=False)
+            best = max(vals, key=lambda v: v[0])[0] if higher else min(vals, key=lambda v: v[0])[0]
+            for yi, v in zip(y, vals):
+                ax.text(v[0] + v[1], yi, f" {v[0]:.3g}", va="center", fontsize=7,
+                        color=INK if abs(v[0] - best) < 1e-12 else INK2,
+                        fontweight="bold" if abs(v[0] - best) < 1e-12 else "normal")
+        for j in range(len(scens), nrow * ncol):
+            axes[j // ncol][j % ncol].axis("off")
+        fig.suptitle(f"{label}（{'越高越好' if higher else '越低越好'}，均值 ± 标准差）", color=INK, fontsize=11)
+        fig.tight_layout()
+        p = figs / f"bar_{m}.png"
+        fig.savefig(p)
+        plt.close(fig)
+        out.append(p)
+    return out
 
 
 # ------------------------------------------------------------------ 2. 组 × 策略 热力图
 
 
+def plot_group_heatmaps(grows, figs: Path, metric: str = "satisfaction") -> list[Path]:
+    from matplotlib.colors import LinearSegmentedColormap
+
+    cmap = LinearSegmentedColormap.from_list("seq", SEQ)
+    out = []
+    for s in sorted({r["scenario"] for r in grows}):
+        rs = [r for r in grows if r["scenario"] == s]
+        pols = _policy_order(rs)
+        agg = _agg(rs, ("policy", "group"), metric)
+        names = {r["group"]: r["name"] for r in rs}
+        groups = [g for g in GROUP_ORDER if g in names]
+        data = [[agg.get((p, g), (float("nan"), 0))[0] for g in groups] for p in pols]
+        fig, ax = plt.subplots(figsize=(1.1 * len(groups) + 2.2, 0.36 * len(pols) + 1.2))
+        im = ax.imshow(data, cmap=cmap, vmin=0, vmax=1, aspect="auto")
+        ax.set_xticks(range(len(groups)), [names[g] for g in groups], rotation=20, ha="right")
+        ax.set_yticks(range(len(pols)), pols)
+        ax.grid(False)
+        for i, row in enumerate(data):
+            for j, v in enumerate(row):
+                ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color="white" if v > 0.6 else INK)
+        fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
+        ax.set_title(f"{s}：各组配额满足率（1 = 需求内的应得份额全部满足）")
+        p = figs / f"heat_satisfaction_{s}.png"
+        fig.savefig(p)
+        plt.close(fig)
+        out.append(p)
+    return out
 
 
 # ------------------------------------------------------------------ 3. 占卡时间去向（goodput 拆解）
 
 
+def plot_gpu_hours(hrows, figs: Path) -> list[Path]:
+    parts = [("goodput", "有效计算", "#2a78d6"), ("startup", "启动/恢复", "#9ec5f4"), ("ckpt", "保存 checkpoint", "#1baf7a"),
+             ("preempt", "抢占宽限", "#eda100"), ("lost", "回滚作废", "#e34948"), ("timeout_waste", "超时作废", "#e87ba4")]
+    out = []
+    for s in sorted({r["scenario"] for r in hrows}):
+        rs = [r for r in hrows if r["scenario"] == s]
+        pols = _policy_order(rs)
+        fig, ax = plt.subplots(figsize=(7, 0.34 * len(pols) + 1.2))
+        left = [0.0] * len(pols)
+        for key, lab, col in parts:
+            agg = _agg(rs, ("policy",), key)
+            vals = [agg.get((p,), (0, 0))[0] for p in pols]
+            ax.barh(range(len(pols)), vals, left=left, color=col, height=0.62, label=lab, edgecolor="white", linewidth=1)
+            left = [a + b for a, b in zip(left, vals)]
+        ax.set_yticks(range(len(pols)), pols)
+        ax.invert_yaxis()
+        ax.grid(axis="y", visible=False)
+        ax.set_xlabel("卡·小时")
+        ax.legend(ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0), fontsize=7)
+        ax.set_title(f"{s}：占卡时间去向", pad=26)
+        p = figs / f"gpu_hours_{s}.png"
+        fig.savefig(p)
+        plt.close(fig)
+        out.append(p)
+    return out
 
 
 # ------------------------------------------------------------------ 4. 等待时间 CDF / 5. 各组占卡时间线（需要 runs/）
 
 
+def _runs(out_dir: Path) -> dict[tuple, dict]:
+    res = {}
+    for p in sorted((out_dir / "runs").glob("*.json")):
+        scen, pol, load, seed = p.stem.split("__")
+        if seed != "s1" and (scen, pol) in {(k[0], k[1]) for k in res}:
+            continue  # 时间线/CDF 用第一个种子作代表
+        with open(p, encoding="utf-8") as f:
+            res[(scen, pol, load, seed)] = json.load(f)
+    return res
 
 
 
