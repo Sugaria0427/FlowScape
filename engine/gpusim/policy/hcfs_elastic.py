@@ -79,11 +79,79 @@ class HCFSElastic(QueuePolicy):
         return self.held(view, job.group) + job.gpu_count > view.entitled_gpus(job.group) + 1e-6
 
     # ------------------------------------------------------------ 排序
+    def _job_key(self, j: JobInfo, now: float) -> tuple:
+        s = ddl_slack(j, now)
+        urgent = s is not None and s < 4 * H
+        return (0 if urgent else 1, s if urgent else 0.0, j.submit, j.id)
 
+    def order(self, pending, view):
+        self.update(view)
+        self._round_held.clear()
+        shares = self._shares(view)
+        cap = view.cluster.total_capacity() or 1.0
+        by_g: dict[str, dict[str, list[JobInfo]]] = defaultdict(lambda: defaultdict(list))
+        for j in pending:
+            by_g[j.group][j.user if self.hierarchical else "_"].append(j)
+        for users in by_g.values():
+            for lst in users.values():
+                lst.sort(key=lambda j: self._job_key(j, view.now))
+        local_g = {g: self.vr_g[g] for g in by_g}
+        local_u = {u: self.vr_u[u] for users in by_g.values() for u in users}
+        vmin = min((self.vr_g[g] for g in self._active), default=0.0)
+        out = []
+        while by_g:
+            gid = min(by_g, key=lambda g: (local_g[g], g))
+            users = by_g[gid]
+            uid = min(users, key=lambda u: (local_u.get(u, 0.0), u))
+            j = users[uid].pop(0)
+            if not users[uid]:
+                del users[uid]
+            if not users:
+                del by_g[gid]
+            ent = view.entitled_gpus(gid)
+            used = view.usage[gid].held_gpus
+            s = ddl_slack(j, view.now)
+            lead_h = (local_g[gid] - vmin) / cap / H
+            why = f"{view.groups[gid].name} vruntime 领先最小值 {lead_h:.2f} 集群·时，配额已用 {used:.1f}/{ent:.1f}"
+            if s is not None and s < 4 * H:
+                why += f"，DDL 余量仅 {s / H:.1f}h 优先"
+            out.append(Scored(j, local_g[gid], {
+                "hcfs": True, "group_vr_lead_h": round(lead_h, 3), "user_vr_h": round(local_u.get(uid, 0.0) / H, 2),
+                "quota_used": round(used, 2), "quota": round(ent, 2), "slack_h": None if s is None else round(s / H, 2),
+                "why": why}))
+            # 本轮内模拟推进：按预计消耗（卡数 × 1.5 V100 当量 × min(walltime, 2h)）计入，保证组间交错
+            est = j.gpu_count * 1.5 * min(j.walltime, 2 * H)
+            local_g[gid] += est / shares[gid]
+            if uid in local_u:
+                local_u[uid] += est
+        return out
 
+    def admit(self, job, view):
+        if not self.over_quota_after(job, view):
+            return True
+        if job.gpu_count > view.entitled_gpus(job.group) and self.held(view, job.group) < 1e-6:
+            return True  # 任务本身比整个配额还大：组内没占卡时放行，否则永远排不上
+        if not self.lend:
+            return False
+        # 超配额：只允许可抢占的任务借卡；不可抢占的短任务（≤2h）也放行
+        return job.preemptible or job.walltime <= 2 * H
 
+    def classify(self, job: JobInfo, view: SchedulerView, fs: FreeState) -> bool:
+        return not self.over_quota_after(job, view) or not job.preemptible
 
+    def on_start(self, job, view):
+        self._round_held[job.group] += job.gpu_count
 
+    def state(self, view):
+        self.update(view)
+        cap = view.cluster.total_capacity() or 1.0
+        active = self._active or set(view.groups)
+        vmin = min((self.vr_g[g] for g in active), default=0.0)
+        return {
+            "vruntime_lead_h": {g: round((self.vr_g[g] - vmin) / cap / H, 3) for g in view.groups},
+            "quota": {g: round(view.entitled_gpus(g), 2) for g in view.groups},
+            "held": {g: round(view.usage[g].held_gpus, 2) for g in view.groups},
+        }
 
 
 class HCFSReclaim(PreemptPolicy):
