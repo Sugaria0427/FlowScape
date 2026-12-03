@@ -42,6 +42,21 @@ def test_occupancy_accounting_matches_cluster_integral():
         assert s.acc_lost <= s.acc_running + 1e-6
 
 
+@pytest.mark.parametrize("scenario", ["nlp_flood", "tide"])
+def test_hcfs_never_preempts_guaranteed_jobs(scenario):
+    """HCFS 只回收机会型（借卡）任务：每次抢占的牺牲者，最近一次启动时都不是保证型。"""
+    r = run_scenario(scenario, "hcfs", record_events=True)
+    last_start = {}
+    n_pre = 0
+    for e in r["events"]:
+        if e["ev"] == "start":
+            last_start[e["job"]] = e
+        elif e["ev"] == "preempt":
+            n_pre += 1
+            assert last_start[e["job"]]["guaranteed"] is False, f"保证型任务 #{e['job']} 被抢占"
+    assert n_pre > 0, "场景里应当发生过回收，否则此测试没有意义"
+
+
 # ------------------------------------------------------------------ 视角隔离
 
 def test_scheduler_view_hides_true_work():

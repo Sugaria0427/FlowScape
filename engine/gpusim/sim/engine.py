@@ -48,7 +48,7 @@ class Engine:
         self._heap: list = []
         self._seq = 0
         self._dirty = False
-        self.reservations: dict[str, tuple[int, float]] = {}
+        self.reservations: dict[str, tuple[int, float, float | None]] = {}  # gpu -> (任务, 到期, 预计腾空时刻)
         self.usage: dict[str, GroupUsage] = {gid: GroupUsage() for gid in self.groups}
         self.user_attained: dict[str, float] = defaultdict(float)
         self.user_hist: dict[str, list[float]] = defaultdict(list)
@@ -229,6 +229,18 @@ class Engine:
                 return
             d.explain["text"] = X.preempt_text(s, d, view, self.jobs.get(d.beneficiary))
             self._begin_preempt(s, d)
+        elif d.kind == "reserve":
+            if s.status != Status.PENDING:
+                return
+            until = self.now + 2 * self.sched_interval
+            prev = sorted(g for g, (j, u, _) in self.reservations.items() if j == s.id and u > self.now)
+            for gid, (j, _, _) in list(self.reservations.items()):
+                if j == s.id and gid not in d.reserve:
+                    del self.reservations[gid]
+            for gid in d.reserve:
+                self.reservations[gid] = (s.id, until, d.explain.get("shadow"))
+            if prev != sorted(d.reserve):
+                self.emit("reserve", job=s.id, group=s.spec.group, gpus=d.reserve, explain=d.explain)
 
     # ------------------------------------------------------------ 资源分配
     def _allocate(self, s: JobState, gpu_ids: list[str], mode: str, slices: int) -> None:
@@ -382,7 +394,7 @@ class Engine:
         else:
             grace = KILL_GRACE_S
         for gid in d.reserve:
-            self.reservations[gid] = (d.beneficiary, until + grace)
+            self.reservations[gid] = (d.beneficiary, until + grace, None)
         self.emit("preempt", job=s.id, group=s.spec.group, beneficiary=d.beneficiary, grace_s=round(grace, 1),
                   killed=not s.spec.checkpointable, explain=d.explain)
         if s.phase == Phase.STARTING:
@@ -464,7 +476,7 @@ class Engine:
         self._dirty = True
 
     def _expire_reservations(self) -> None:
-        for gid in [g for g, (_, until) in self.reservations.items() if until <= self.now]:
+        for gid in [g for g, (_, until, _) in self.reservations.items() if until <= self.now]:
             del self.reservations[gid]
 
     # ------------------------------------------------------------ 自检（测试用）
