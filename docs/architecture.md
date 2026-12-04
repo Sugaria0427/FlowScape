@@ -1,5 +1,29 @@
 # 系统架构
 
+## 协议
+
+### 守护进程 ⇄ 引擎（管道，每行一个 JSON）
+
+- 守护进程 → 引擎：
+  - `{"t":"tick","now":秒,"snap":bool}` 推进仿真时钟到 now；
+  - `{"t":"job",...}` 新任务；
+  - `{"t":"ctl","action":"set_policy|node_down|node_up|add_node|snapshot",...}` 控制命令；
+  - `{"t":"quit"}` 退出。
+- 引擎 → 守护进程：
+  - `{"k":"hello",...}` 启动信息；
+  - `{"k":"ev","e":引擎号,"t":..,"ev":"arrive|start|phase|ckpt|preempt|requeue|finish|timeout|fail|ddl_miss|reserve|node_down|node_up|policy",...}` 调度事件；
+  - `{"k":"snap",...}` 快照。
+
+### 控制命令（Unix 域套接字，一行命令一行回复）
+
+`STATUS`、`SPEED x`、`PAUSE`、`RESUME`、`POLICY <引擎号> <策略名>`、`BURST <组> <倍数> [任务类型]`、`CALM <组>`、
+`NODE_DOWN <节点> <小时>`、`NODE_UP <节点>`、`ADD_NODE <名称> <型号> <卡数>`、`SNAPSHOT`、`QUIT`。
+回复以 `OK` 或 `ERR` 开头。
+
+### 共享内存布局
+
+见 `daemon/include/protocol.h`。运行 `flowscaped --layout` 可输出各字段偏移。
+
 ## 调度框架
 
 每轮调度，引擎构造一个 `SchedulerView`，里面只有调度器能观测到的信息：`JobInfo` 读不到真实工作量，训练任务只能看到带噪声的进度上报。调度器返回 `Decision` 列表：
