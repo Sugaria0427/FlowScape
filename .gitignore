@@ -18,3 +18,4 @@ results/
 *.log
 # 临时脚本
 engine/scratch_*.py
+gateway/scratch_*.py

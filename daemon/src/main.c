@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <getopt.h>
 #include <limits.h>
+#include <stddef.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -267,8 +268,40 @@ static void shutdown_all(void)
     log_msg("INFO", "已退出");
 }
 
+/* 输出共享内存布局（offsetof），供网关按真实偏移读取，避免在 Python 里手算结构体对齐 */
+static int print_layout(void)
+{
+#define OFF(t, f) (unsigned long)offsetof(t, f)
+    printf("{\"size\":%lu,\"magic\":%u,\"version\":%u,\"max_engines\":%d,\"max_groups\":%d,\"name_len\":%d,\n",
+           (unsigned long)sizeof(struct shm_layout), GS_SHM_MAGIC, GS_SHM_VERSION, GS_MAX_ENGINES, GS_MAX_GROUPS,
+           GS_NAME_LEN);
+    printf(" \"hdr\":{\"magic\":%lu,\"version\":%lu,\"seq\":%lu,\"sim_now\":%lu,\"speed\":%lu,\"paused\":%lu,"
+           "\"n_engines\":%lu,\"n_groups\":%lu,\"daemon_pid\":%lu,\"started_unix\":%lu,\"jobs_submitted\":%lu,"
+           "\"policy\":%lu,\"engine_pid\":%lu,\"engine_restarts\":%lu,\"scenario\":%lu,\"groups\":%lu},\n",
+           OFF(struct shm_header, magic), OFF(struct shm_header, version), OFF(struct shm_header, seq),
+           OFF(struct shm_header, sim_now), OFF(struct shm_header, speed), OFF(struct shm_header, paused),
+           OFF(struct shm_header, n_engines), OFF(struct shm_header, n_groups), OFF(struct shm_header, daemon_pid),
+           OFF(struct shm_header, started_unix), OFF(struct shm_header, jobs_submitted), OFF(struct shm_header, policy),
+           OFF(struct shm_header, engine_pid), OFF(struct shm_header, engine_restarts), OFF(struct shm_header, scenario),
+           OFF(struct shm_header, groups));
+    printf(" \"group\":{\"size\":%lu,\"id\":%lu,\"burst_factor\":%lu,\"burst_type\":%lu,\"gen_pid\":%lu,\"submitted\":%lu},\n",
+           (unsigned long)sizeof(struct shm_group), OFF(struct shm_group, id), OFF(struct shm_group, burst_factor),
+           OFF(struct shm_group, burst_type), OFF(struct shm_group, gen_pid), OFF(struct shm_group, submitted));
+    printf(" \"ring\":{\"base\":%lu,\"size\":%lu,\"write_idx\":%lu,\"slots\":%lu,\"slot_size\":%lu,\"n_slots\":%d},\n",
+           OFF(struct shm_layout, ring), (unsigned long)sizeof(struct shm_ring), OFF(struct shm_ring, write_idx),
+           OFF(struct shm_ring, slots), (unsigned long)sizeof(((struct shm_ring *)0)->slots[0]), GS_RING_SLOTS);
+    printf(" \"snap\":{\"base\":%lu,\"size\":%lu,\"seq\":%lu,\"len\":%lu,\"data\":%lu}}\n", OFF(struct shm_layout, snap),
+           (unsigned long)sizeof(struct shm_snapshot), OFF(struct shm_snapshot, seq), OFF(struct shm_snapshot, len),
+           OFF(struct shm_snapshot, data));
+#undef OFF
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && strcmp(argv[1], "--layout") == 0)
+        return print_layout();
+
     /* 生成器子进程模式：flowscaped --gen <组号> --run <目录> --seed <种子> */
     if (argc >= 7 && strcmp(argv[1], "--gen") == 0)
         return groupgen_main(atoi(argv[2]), argv[4], (unsigned)strtoul(argv[6], NULL, 10));
