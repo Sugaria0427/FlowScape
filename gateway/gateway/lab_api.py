@@ -45,6 +45,13 @@ def presets_meta() -> list[dict]:
     return out
 
 
+def _curve(groups_cfg: dict, curve) -> list[float]:
+    """昼夜曲线：名字 → 24 个值（均值归一为 1）。"""
+    c = groups_cfg["diurnal"][curve] if isinstance(curve, str) else curve
+    m = sum(c) / len(c)
+    return [round(x / m, 4) for x in c]
+
+
 @lru_cache(maxsize=16)
 def cluster_meta(scenario: str) -> dict:
     cfg = load_scenario(scenario)
@@ -57,7 +64,8 @@ def cluster_meta(scenario: str) -> dict:
         "nodes": [{"name": n.name, "inter": n.inter, "model": n.gpus[0].model.name,
                    "gpus": [{"id": g.id, "index": g.index, "domain": g.domain} for g in n.gpus]} for n in c.nodes],
         "groups": [{"id": g["id"], "name": g["name"], "weight": g["weight"], "share": g["weight"] / wsum,
-                    "users": g["users"], "rate_per_h": g["rate_per_h"], "mix": g["mix"], "diurnal": g.get("diurnal"),
+                    "users": g["users"], "rate_per_h": g["rate_per_h"], "mix": g["mix"], "diurnal_name": g.get("diurnal", "flat"),
+                    "diurnal": _curve(groups_cfg, g.get("diurnal", "flat")),
                     "split_prob": g.get("split_prob", 0)} for g in groups_cfg["groups"]],
         "job_types": {k: {kk: vv for kk, vv in v.items()} for k, v in groups_cfg["job_types"].items()},
         "total_gpus": len(c.gpu_list), "total_capacity": c.total_capacity(),
