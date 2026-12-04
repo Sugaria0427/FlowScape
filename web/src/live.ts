@@ -1,0 +1,110 @@
+/** 实时数据：WebSocket → 每个引擎一个 ClusterStore */
+import { useEffect, useRef, useState } from 'react'
+
+import { LiveSocket, api, type LiveMsg } from './api'
+import { ClusterStore } from './store'
+import type { DaemonHdr, SimEvent, Snapshot } from './types'
+
+export interface LiveFeed {
+  connected: boolean
+  online: boolean
+  hdr: DaemonHdr | null
+  stores: ClusterStore[]
+  send: (cmd: string) => void
+  lastCtl: string
+}
+
+export function useLiveFeed(): LiveFeed {
+  const [connected, setConnected] = useState(false)
+  const [online, setOnline] = useState(false)
+  const [hdr, setHdr] = useState<DaemonHdr | null>(null)
+  const [stores, setStores] = useState<ClusterStore[]>([])
+  const [lastCtl, setLastCtl] = useState('')
+  const sock = useRef<LiveSocket | null>(null)
+  const buf = useRef<{ events: Map<number, SimEvent[]>; snaps: Map<number, Snapshot>; scenario: string; stores: ClusterStore[] }>({
+    events: new Map(), snaps: new Map(), scenario: '', stores: [],
+  })
+
+  useEffect(() => {
+    const s = new LiveSocket()
+    sock.current = s
+    const b = buf.current
+
+    const rebuild = (h: DaemonHdr) => {
+      if (b.scenario === h.scenario) return // 已建好或正在拉取元信息
+      b.scenario = h.scenario
+      const sc = h.scenario
+      api.meta(sc).then((m) => {
+        if (b.scenario !== sc) return
+        const list = Array.from({ length: h.n_engines }, (_, e) => {
+          const st = new ClusterStore(m.cluster)
+          st.animate = false
+          for (const ev of b.events.get(e) ?? []) st.apply(ev)
+          const sn = b.snaps.get(e)
+          if (sn) st.applySnapshot(sn)
+          st.animate = true
+          return st
+        })
+        b.stores = list
+        setStores(list)
+      })
+    }
+
+    s.onStatus = setConnected
+    s.onMessage = (m: LiveMsg) => {
+      switch (m.type) {
+        case 'init': {
+          b.events.clear()
+          b.snaps.clear()
+          for (const [e, evs] of Object.entries(m.events)) b.events.set(Number(e), evs)
+          for (const [e, sn] of Object.entries(m.snaps)) b.snaps.set(Number(e), sn)
+          setOnline(m.online)
+          setHdr(m.hdr)
+          b.stores = []
+          b.scenario = ''
+          setStores([])
+          if (m.hdr) rebuild(m.hdr)
+          break
+        }
+        case 'hdr':
+          setHdr(m.hdr)
+          setOnline(true)
+          rebuild(m.hdr)
+          b.stores.forEach((st) => st.advanceClock(m.hdr.sim_now))
+          break
+        case 'events': {
+          const arr = b.events.get(m.e) ?? []
+          arr.push(...m.items)
+          if (arr.length > 1500) arr.splice(0, arr.length - 1500)
+          b.events.set(m.e, arr)
+          const st = b.stores[m.e]
+          if (st) for (const ev of m.items) st.apply(ev)
+          break
+        }
+        case 'snap':
+          b.snaps.set(m.e, m.data)
+          b.stores[m.e]?.applySnapshot(m.data)
+          break
+        case 'online':
+          setOnline(true)
+          break
+        case 'offline':
+          setOnline(false)
+          setHdr(null)
+          b.stores = []
+          b.scenario = ''
+          b.events.clear()
+          b.snaps.clear()
+          setStores([])
+          break
+        case 'ctl_result':
+          setLastCtl(m.resp)
+          break
+      }
+    }
+    s.connect()
+    return () => s.close()
+  }, [])
+
+  return { connected, online, hdr, stores, send: (cmd) => sock.current?.send(cmd), lastCtl }
+}
