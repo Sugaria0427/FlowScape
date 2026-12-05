@@ -262,13 +262,14 @@ def plot_share_timeline(runs, figs: Path, focus: list[str]) -> list[Path]:
 
 
 def plot_load_sweep(rows, figs: Path, focus: list[str]) -> list[Path]:
-    loads = sorted({r["load"] for r in rows if r["load"] not in ("", "None")}, key=float)
-    if len(loads) < 2:
-        return []
     out = []
     for m in ["avg_wait_min", "min_group_satisfaction", "throughput_h"]:
         agg = _agg(rows, ("scenario", "policy", "load"), m)
         for s in sorted({r["scenario"] for r in rows}):
+            # 同一场景内有多个负载值才算负载扫描（不同场景默认负载不同不算）
+            loads = sorted({r["load"] for r in rows if r["scenario"] == s and r["load"] not in ("", "None")}, key=float)
+            if len(loads) < 2:
+                continue
             fig, ax = plt.subplots(figsize=(5, 3.2))
             for i, p in enumerate([p for p in focus if any(k[1] == p for k in agg)][:5]):
                 xs = [float(l) for l in loads if (s, p, l) in agg]
