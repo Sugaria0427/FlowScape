@@ -53,7 +53,8 @@ static void usage(void)
             "  -p P1[,P2]    策略；给两个即对决模式，默认 hcfs\n"
             "  -x SPEED      仿真倍速，默认 60（1 真实秒 = 1 仿真分钟）\n"
             "  -H HOUR       仿真起始钟点，默认 8\n"
-            "  -S SEED       随机种子，默认 1\n");
+            "  -S SEED       随机种子，默认 1\n"
+            "  -t MS         时钟节拍（毫秒，20~2000），默认 100\n");
 }
 
 static int parse_args(int argc, char **argv)
