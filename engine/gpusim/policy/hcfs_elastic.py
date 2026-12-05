@@ -6,14 +6,19 @@
    占着卡就记账（启动、存盘期间别人也用不了），算力按型号折算：H100 一秒比 3090 一秒记得多。
 2. 防"攒票"（对应 CFS 对睡眠进程的补偿上限）
    闲置后重新活跃的组：vruntime = max(自己的值, 活跃组最小值 - 补偿上限)，最多补偿约 2 小时应得份额。
-3. 保底 + 借用
+3. 保底 + 借用（两层排序）
+   保底层：启动后仍在配额内的任务优先，组间按"已占 / 配额"从低到高（最亏的组先上）；
+   借用层：其余任务按 vruntime 分闲置卡。vruntime 只决定闲置卡怎么分，不影响保底。
    组占用 ≤ 配额时启动的任务为"保证型"，永不被抢占；超配额时用空闲卡启动的任务为"机会型"（借卡）。
-   超配额且不可抢占的长任务不借卡（借了还不回来），等配额。
+   超配额且不可抢占的长任务不借卡（借了还不回来），等配额。比整个配额还大的任务在组内无占卡时视为配额内。
 4. 回收（HCFSReclaim）
    配额未用满的组有任务在等且没空卡时，从超配额组的机会型任务里挑牺牲者：
    代价 = 卡比例 ×（丢失进度 + 保存 + 恢复启动），同代价先抢超用最多的组；
    受益（配额欠账 × 等待）> 代价才执行；释放的卡必须真能放下受益者。
-5. 组内紧迫度：DDL 余量小的先上，其余先来先服务。
+5. DDL 紧急加速：余量 < 2h 的 DDL 任务越过组间公平排最前，按保证型处理。
+6. 组内紧迫度：DDL 余量小的先上，其余先来先服务。
+可选（默认关闭，多种子实验表明整体为负作用，见 docs/results.md）：
+   starve_h 防饿死提级；HCFSReclaim(drain=True) 为饿死大任务排空预留一组卡。
 """
 
 from __future__ import annotations
@@ -188,12 +193,14 @@ class HCFSElastic(QueuePolicy):
         self._round_held[job.group] += job.gpu_count
 
     def state(self, view):
-        self.update(view)
+        """只读：供快照 / 采样展示。不能调用 update()，否则观察频率会改变调度结果。"""
+        shares = self._shares(view)
+        vr = {g: self.vr_g[g] + (view.usage[g].attained - self._last_g[g]) / shares[g] for g in view.groups}
         cap = view.cluster.total_capacity() or 1.0
-        active = self._active or set(view.groups)
-        vmin = min((self.vr_g[g] for g in active), default=0.0)
+        active = ({j.group for j in view.pending} | {j.group for j in view.running}) or set(view.groups)
+        vmin = min(vr[g] for g in active)
         return {
-            "vruntime_lead_h": {g: round((self.vr_g[g] - vmin) / cap / H, 3) for g in view.groups},
+            "vruntime_lead_h": {g: round((vr[g] - vmin) / cap / H, 3) for g in view.groups},
             "quota": {g: round(view.entitled_gpus(g), 2) for g in view.groups},
             "held": {g: round(view.usage[g].held_gpus, 2) for g in view.groups},
         }

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from .engine import Engine
 
 SHORT_JOB_S = 3600.0  # 理想时长 < 1h 视为短任务
+USAGE_HALFLIFE_S = 12 * 3600  # Fair-share 历史用量（decayed）的半衰期
 
 
 def jain(xs: list[float]) -> float:
@@ -93,8 +94,7 @@ class Metrics:
             if target > 1e-9:  # 只在该组有需求时统计满足率
                 self.sat_int[gid] += min(1.0, u.held_gpus / target) * dt
                 self.active_int[gid] += dt
-            hl = 12 * 3600
-            u.decayed = u.decayed * 0.5 ** (dt / hl) + u.held_cap * dt
+            u.decayed = u.decayed * 0.5 ** (dt / USAGE_HALFLIFE_S) + u.held_cap * dt
         self.last_t = t
 
     # ------------------------------------------------------------ 采样

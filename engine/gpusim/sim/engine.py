@@ -28,7 +28,6 @@ from .metrics import Metrics
 ARRIVE, PHASE_END, FINISH, CKPT_DUE, TIMEOUT, DEADLINE, TICK, SAMPLE, CTL = (
     "arrive", "phase_end", "finish", "ckpt_due", "timeout", "deadline", "tick", "sample", "ctl")
 
-USAGE_HALFLIFE_S = 12 * 3600  # Fair-share 历史用量半衰期
 RESERVE_HOLD_S = 180.0  # 抢占释放的卡为受益者额外保留的时间
 MAX_FAILS = 3
 
