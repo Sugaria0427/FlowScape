@@ -1,0 +1,38 @@
+@startuml seq_daemon
+skinparam defaultFontName "Source Han Sans SC"
+title 时序图：守护进程启动与优雅退出
+
+actor "管理员 / 网关" as U
+participant "flowscaped\n(父进程)" as P
+participant "flowscaped\n(守护进程)" as D
+participant "Python\ngenconf" as PY
+participant "生成器 ×6" as G
+participant "引擎 ×2" as E
+
+U -> P : flowscaped -p hcfs,stride
+P -> P : pidlock_check（试探 flock）
+P -> P : fork，父进程 exit
+P -> D : setsid → 再 fork → umask(0)\n→ chdir("/") → 关闭 fd → dup2(/dev/null)
+D -> D : 打开日志；flock 锁 PID 文件
+D -> D : sigprocmask 屏蔽 TERM/INT/HUP/CHLD
+D -> PY : pipe + fork + exec（导出课题组画像）
+PY --> D : 画像文本 → run/genconf.txt
+D -> D : shm_open + mmap；msgget；有界缓冲区
+D -> E : pipe + fork + exec python -m gpusim.worker
+D -> G : fork + exec /proc/self/exe --gen N
+D -> D : 监听 Unix 域套接字；启动 recv / clock / control 线程
+loop 主线程
+  D -> D : sigtimedwait(1s)
+  alt SIGCHLD
+    D -> D : waitpid(WNOHANG) 回收；异常退出则重启
+  else SIGHUP
+    D -> D : 重开日志，重读 flowscaped.conf
+  else SIGTERM / QUIT
+    D -> G : kill(SIGTERM)，waitpid
+    D -> D : 关闭缓冲区；msgctl(IPC_RMID)\n（recv 线程以 EIDRM 退出）
+    D -> D : join 线程；最后快照落盘
+    D -> E : {"t":"quit"}，关闭管道，waitpid
+    D -> D : shm_unlink；删除套接字与 PID 文件
+  end
+end
+@enduml
