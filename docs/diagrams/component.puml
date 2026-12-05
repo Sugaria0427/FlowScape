@@ -1,0 +1,56 @@
+@startuml component
+skinparam defaultFontName "Source Han Sans SC"
+title 组件图
+
+package "flowscaped（C）" {
+  [daemonize / pidlock / log] as core
+  [groupgen 生成器进程] as gen
+  [recv 线程] as recv
+  [bbuf 有界缓冲区] as bbuf
+  [clock 线程] as clock
+  [engine_io + reader 线程] as eio
+  [control 线程] as ctl
+  [supervisor] as sup
+}
+package "engine（Python gpusim）" {
+  [worker] as worker
+  [Engine 离散事件仿真] as sim
+  [Scheduler 框架] as sched
+  [排队 / 放置 / 抢占 / HCFS] as pol
+  [experiments] as exp
+}
+package "gateway（Python）" {
+  [shm_reader] as shmr
+  [WebSocket Hub] as hub
+  [lab_api / replay] as lab
+}
+package "web（React）" {
+  [Pixi 舞台] as stage
+  [ClusterStore reducer] as store
+  [ECharts 页面] as pages
+}
+queue "消息队列" as MQ
+database "共享内存" as SHM
+
+gen --> MQ
+MQ --> recv
+recv --> bbuf
+bbuf --> clock
+clock --> eio : 管道
+eio --> worker
+worker --> sim
+sim --> sched
+sched --> pol
+eio --> SHM
+SHM --> shmr
+shmr --> hub
+ctl <-- hub : Unix 域套接字
+lab --> sim
+lab --> exp
+hub --> store : WebSocket
+lab --> store : HTTP 回放
+store --> stage
+store --> pages
+sup ..> gen : 重启
+sup ..> worker : 重启
+@enduml
