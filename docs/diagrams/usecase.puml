@@ -1,0 +1,38 @@
+@startuml usecase
+skinparam defaultFontName "Source Han Sans SC"
+left to right direction
+title FlowScape 用例图
+
+actor "课题组成员" as user
+actor "实验室管理员" as admin
+actor "答辩观众 / 老师" as viewer
+actor "课题组生成器进程" as gen <<system>>
+
+rectangle "FlowScape" {
+  usecase "提交 GPU 任务\n（卡数、显存、自报时长、DDL）" as UC1
+  usecase "查看排队位置与预计时间" as UC2
+  usecase "查看调度解释\n（为什么先上 / 为什么被抢）" as UC3
+  usecase "配置集群与课题组配额" as UC4
+  usecase "启动 / 停止调度守护进程" as UC5
+  usecase "切换调度策略、调整仿真倍速" as UC6
+  usecase "注入事件\n（刷屏、DDL、节点宕机、新卡上架）" as UC7
+  usecase "观看实时调度大屏" as UC8
+  usecase "两种策略对决回放" as UC9
+  usecase "批量实验并导出图表" as UC10
+  usecase "查看任务跨卡轨迹" as UC11
+}
+
+gen --> UC1
+user --> UC2
+user --> UC3
+admin --> UC4
+admin --> UC5
+admin --> UC6
+admin --> UC7
+admin --> UC10
+viewer --> UC8
+viewer --> UC9
+viewer --> UC11
+UC8 ..> UC3 : <<include>>
+UC9 ..> UC8 : <<extend>>
+@enduml
