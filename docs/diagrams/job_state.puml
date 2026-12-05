@@ -1,0 +1,27 @@
+@startuml job_state
+skinparam defaultFontName "Source Han Sans SC"
+title GPU 任务状态机（比普通进程多了启动、存盘、宽限期）
+
+[*] --> PENDING : 提交
+PENDING --> STARTING : 调度器放置到卡上
+STARTING : 拉环境、加载数据/模型
+STARTING : 从 checkpoint 恢复
+STARTING : 占卡但不产出
+STARTING --> RUNNING : 启动完成
+RUNNING --> CKPT : 到存盘间隔
+CKPT : 暂停训练写盘
+CKPT --> RUNNING : 保存完成
+RUNNING --> PREEMPTING : 被抢占（可存盘）
+PREEMPTING : 宽限期内存 checkpoint
+PREEMPTING --> PENDING : 让出卡，从存盘点重新排队
+RUNNING --> PENDING : 被强杀（不可存盘：进度归零）
+STARTING --> PENDING : 启动中被抢占
+CKPT --> PENDING : 存完即让出（存盘时被抢占）
+RUNNING --> PENDING : 节点故障（回滚到上次存盘）
+RUNNING --> DONE : 完成
+RUNNING --> TIMEOUT : 超过自报 walltime
+PENDING --> FAILED : 多次节点故障
+DONE --> [*]
+TIMEOUT --> [*]
+FAILED --> [*]
+@enduml

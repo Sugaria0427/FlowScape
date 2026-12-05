@@ -1,0 +1,43 @@
+@startuml seq_job_lifecycle
+skinparam defaultFontName "Source Han Sans SC"
+title 时序图：任务提交 → 调度 → 被回收抢占 → 迁移恢复
+
+participant "生成器进程\n(NLP 组)" as G
+queue "SysV 消息队列" as Q
+participant "flowscaped\nrecv 线程" as R
+participant "有界缓冲区" as B
+participant "flowscaped\nclock 线程" as C
+participant "调度引擎\n(Python, HCFS)" as E
+participant "flowscaped\nreader 线程" as RD
+database "共享内存" as S
+participant "网关" as GW
+actor "浏览器" as W
+
+G -> Q : msgsnd(job_msg, mtype=1)
+Q -> R : msgrcv
+R -> B : put（满则 cond_wait not_full）
+C -> B : drain（每 100ms）
+C -> E : {"t":"job",id=231,...}\n{"t":"tick",now}
+E -> E : advance_to(now)\n排队策略排序 → 放置试放
+note right of E
+  NLP 组配额内（保底层），但没有空卡
+  → HCFSReclaim：从超配额组的借卡任务里
+    按"丢失进度+存盘+恢复"最小挑牺牲者
+  → 验证释放的卡能放下 #231
+  → 收益 > 代价，执行
+end note
+E -> RD : {"k":"ev","ev":"preempt",job=187,...}
+RD -> S : ring push（release 发布 write_idx）
+S -> GW : mmap 增量读取
+GW -> W : WebSocket events
+... 宽限期：任务 #187 存 checkpoint ...
+E -> RD : {"ev":"requeue",job=187,progress=0.42}
+E -> RD : {"ev":"start",job=231,gpus=[node2/g4..g7],guaranteed=true}
+RD -> S : ring push
+... 之后空出其他卡 ...
+E -> RD : {"ev":"start",job=187,gpus=[node3/g0],migrated=true}
+note right of E : 任务 #187 在别的卡上从 42% 的 checkpoint 恢复\n（先经过启动阶段：加载环境 + 读 checkpoint）
+E -> RD : {"k":"snap",...}（每 0.5 秒）
+RD -> S : 快照 seqlock 写
+GW -> W : snap
+@enduml
