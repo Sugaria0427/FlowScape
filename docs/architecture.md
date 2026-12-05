@@ -1,5 +1,43 @@
 # 系统架构
 
+```
+ ┌──────────────── 课题组生成器进程 ×6（C，flowscaped --gen N） ────────────────┐
+ │  读共享内存时钟 → 非齐次泊松采样 → msgsnd                                    │
+ └──────────────────────────────┬──────────────────────────────────────────────┘
+                                │ SysV 消息队列（struct job_msg）
+ ┌──────────────────────────────▼──────────── flowscaped（C 守护进程） ─────────┐
+ │ recv 线程 → 有界缓冲区 → clock 线程：推进仿真时钟，任务统一编号后广播       │
+ │ reader 线程：引擎输出 → 共享内存（事件环形缓冲区 / 快照）+ events-N.jsonl   │
+ │ control 线程：Unix 域套接字 ← gpuctl / 网关                                  │
+ │ 主线程：sigtimedwait；supervisor 回收并重启子进程                             │
+ └──────┬───────────────────────────────┬──────────────────────────┬───────────┘
+        │ 管道（JSON 行）                │ POSIX 共享内存 /flowscape   │ Unix 域套接字
+ ┌──────▼─────────────┐        ┌────────▼────────────────────────────▼─────────┐
+ │ Python 调度引擎 ×1~2 │        │ 网关（FastAPI）：读共享内存 → WebSocket；      │
+ │ gpusim.worker       │        │ 控制命令转发；实验室与离线回放（直接调 gpusim）│
+ └────────────────────┘        └────────────────────────┬──────────────────────┘
+                                                         │ HTTP / WebSocket
+                                          ┌──────────────▼──────────────┐
+                                          │ Web 前端（React + PixiJS +   │
+                                          │ ECharts）                    │
+                                          └─────────────────────────────┘
+```
+
+## 目录
+
+| 路径 | 内容 |
+|---|---|
+| `config/` | `cluster.json`（卡型号、拓扑、互联系数）、`groups.json`（任务类型、课题组画像）、`scenarios/*.json` |
+| `engine/gpusim/model/` | GPU、集群（速率计算）、任务（JobSpec / JobState / JobInfo 视角隔离）、课题组 |
+| `engine/gpusim/sim/` | 离散事件引擎、指标、批处理运行 |
+| `engine/gpusim/policy/` | 调度框架（`base.py`）、放置、排队（基础 / 公平类）、抢占、HCFS-Elastic、预设注册表 |
+| `engine/gpusim/experiments/` | 批量实验与出图 |
+| `engine/gpusim/worker.py` | 守护进程子进程模式 |
+| `daemon/` | C 守护进程与 `gpuctl` |
+| `gateway/` | 网关 |
+| `web/` | 前端 |
+| `docs/` | 文档、PlantUML 源文件、论文用图 |
+
 ## 协议
 
 ### 守护进程 ⇄ 引擎（管道，每行一个 JSON）
