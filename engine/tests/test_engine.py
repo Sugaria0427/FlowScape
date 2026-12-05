@@ -57,6 +57,33 @@ def test_hcfs_never_preempts_guaranteed_jobs(scenario):
     assert n_pre > 0, "场景里应当发生过回收，否则此测试没有意义"
 
 
+@pytest.mark.parametrize("policy", ["hcfs", "fairshare", "stride"])
+def test_observation_does_not_change_decisions(policy):
+    """采样 / 快照（读取策略内部状态）的频率不能影响调度结果。"""
+    runs = []
+    for sample_interval in (300.0, 7.0):
+        eng, sc, _ = build_engine("tide", policy, record_events=True)
+        eng.metrics.sample_interval = sample_interval
+        eng.run(24 * 3600, drain=0)
+        runs.append([(e["t"], e["ev"], e.get("job")) for e in eng.events])
+    assert runs[0] == runs[1]
+
+
+def test_hcfs_state_is_read_only():
+    """state() 只用于展示，调用前后策略内部的 vruntime 记账必须完全不变。"""
+    import copy
+
+    eng, _, _ = build_engine("tide", "hcfs")
+    eng.run(12 * 3600, drain=0)
+    q = eng.scheduler.queue
+    snapshot = lambda: copy.deepcopy((dict(q.vr_g), dict(q.vr_u), dict(q._last_g), set(q._active), q._t))  # noqa: E731
+    before = snapshot()
+    view = eng.view()
+    view.now += 123.0  # 比上次调度更晚的时刻：若 state() 内部调用 update() 就会改写记账
+    q.state(view)
+    assert snapshot() == before
+
+
 # ------------------------------------------------------------------ 视角隔离
 
 def test_scheduler_view_hides_true_work():
