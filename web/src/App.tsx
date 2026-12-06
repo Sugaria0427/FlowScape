@@ -1,12 +1,15 @@
+import { Suspense, lazy } from 'react'
 import { NavLink, Route, Routes } from 'react-router-dom'
 
 import { useApp } from './app-state'
-import { ClusterPage } from './pages/Cluster'
-import { DuelPage } from './pages/Duel'
-import { FairnessPage } from './pages/Fairness'
-import { LabPage } from './pages/Lab'
-import { LivePage } from './pages/Live'
-import { TimelinePage } from './pages/Timeline'
+
+// 各页面按需加载：打开指挥中心时不必下载实验室、公平性等页面的 ECharts 代码
+const LivePage = lazy(() => import('./pages/Live').then((m) => ({ default: m.LivePage })))
+const DuelPage = lazy(() => import('./pages/Duel').then((m) => ({ default: m.DuelPage })))
+const FairnessPage = lazy(() => import('./pages/Fairness').then((m) => ({ default: m.FairnessPage })))
+const TimelinePage = lazy(() => import('./pages/Timeline').then((m) => ({ default: m.TimelinePage })))
+const LabPage = lazy(() => import('./pages/Lab').then((m) => ({ default: m.LabPage })))
+const ClusterPage = lazy(() => import('./pages/Cluster').then((m) => ({ default: m.ClusterPage })))
 
 const LINKS: [string, string][] = [
   ['/', '指挥中心'],
@@ -37,6 +40,7 @@ export default function App() {
         </button>
       </nav>
       <main className="page">
+        <Suspense fallback={<div className="launch muted">正在加载……</div>}>
         <Routes>
           <Route path="/" element={<LivePage />} />
           <Route path="/duel" element={<DuelPage />} />
@@ -45,6 +49,7 @@ export default function App() {
           <Route path="/lab" element={<LabPage />} />
           <Route path="/cluster" element={<ClusterPage />} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   )

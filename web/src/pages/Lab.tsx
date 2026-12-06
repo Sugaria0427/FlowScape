@@ -37,7 +37,15 @@ export function LabPage() {
   // 深链接：/lab?job=<实验编号> 打开已有实验结果
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('job')
-    if (id) poll(id)
+    if (!id) return
+    api.labJob(id).then((j) => {
+      // 表单同步成该实验的配置，避免显示的勾选与结果不符
+      setScen(j.spec.scenarios)
+      setPols(j.spec.policies)
+      setSeeds(j.spec.seeds.length)
+      setLoads(j.spec.loads.filter((x) => x != null).join(','))
+      poll(id)
+    }).catch((e) => setErr(`找不到实验 ${id}：${e.message}（网关重启后实验记录会清空）`))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

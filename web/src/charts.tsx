@@ -1,6 +1,14 @@
 /** ECharts 封装：按当前主题取 CSS 变量配色；组颜色与舞台、论文图一致 */
-import * as echarts from 'echarts'
+import type * as EC from 'echarts'
+import { BarChart, CustomChart, LineChart, ScatterChart } from 'echarts/charts'
+import { DataZoomComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent } from 'echarts/components'
+import * as echarts from 'echarts/core'
+import { CanvasRenderer } from 'echarts/renderers'
 import { useEffect, useRef } from 'react'
+
+// 按需注册：只打包用到的图表与组件（全量 ECharts 约 1.1MB）
+echarts.use([BarChart, LineChart, CustomChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent,
+  TitleComponent, DataZoomComponent, CanvasRenderer])
 
 import { GROUP_ORDER } from './theme'
 
@@ -13,7 +21,7 @@ export function groupCss(gid: string): string {
 }
 
 /** 所有图共享的外观：一条 y 轴、淡网格、文字用正文墨色而不用系列色 */
-export function baseOption(): echarts.EChartsOption {
+export function baseOption(): EC.EChartsOption {
   const ink2 = cssVar('--ink-2')
   const rail = cssVar('--rail')
   return {
@@ -23,12 +31,12 @@ export function baseOption(): echarts.EChartsOption {
     legend: { textStyle: { color: ink2 }, top: 0, itemWidth: 12, itemHeight: 8 },
     xAxis: { axisLine: { lineStyle: { color: rail } }, axisLabel: { color: ink2 }, splitLine: { show: false } },
     yAxis: { axisLine: { show: false }, axisLabel: { color: ink2 }, splitLine: { lineStyle: { color: rail, opacity: 0.5 } } },
-  } as echarts.EChartsOption
+  } as EC.EChartsOption
 }
 
-export function Chart({ option, className = 'chart', onClick }: { option: echarts.EChartsOption; className?: string; onClick?: (p: unknown) => void }) {
+export function Chart({ option, className = 'chart', onClick }: { option: EC.EChartsOption; className?: string; onClick?: (p: unknown) => void }) {
   const el = useRef<HTMLDivElement>(null)
-  const inst = useRef<echarts.ECharts | null>(null)
+  const inst = useRef<echarts.EChartsType | null>(null)
   useEffect(() => {
     const c = echarts.init(el.current!, undefined, { renderer: 'canvas' })
     inst.current = c

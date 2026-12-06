@@ -11,6 +11,16 @@ export default defineConfig({
     },
   },
   build: {
-    chunkSizeWarningLimit: 2000,
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        // 大依赖单独成包：变动少、可长期缓存，页面代码改动时不必重新下载
+        manualChunks: (id: string) => {
+          if (id.includes('node_modules/pixi.js') || id.includes('node_modules/@pixi')) return 'pixi'
+          if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) return 'echarts'
+          if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react'
+        },
+      },
+    },
   },
 })
