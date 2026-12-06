@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { Link, NavLink, Route, Routes } from 'react-router-dom'
 
 import { useApp } from './app-state'
 
@@ -25,22 +25,26 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="nav" aria-label="主导航">
-        <div className="brand">
+        <Link to="/" className="brand" aria-label="FlowScape 首页">
           <b>FlowScape</b>
           <span>实验室显卡调度台</span>
-        </div>
-        {LINKS.map(([to, label]) => (
-          <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
-            {label}
-          </NavLink>
-        ))}
+        </Link>
+        <ol className="line">
+          {LINKS.map(([to, label]) => (
+            <li key={to}>
+              <NavLink to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
+                {label}
+              </NavLink>
+            </li>
+          ))}
+        </ol>
         <span className="spacer" />
-        <button className="btn" onClick={toggleTheme} aria-label="切换明暗主题">
-          {theme === 'dark' ? '切到亮色（投影用）' : '切到暗色'}
+        <button className="btn ghost" onClick={toggleTheme} title={theme === 'dark' ? '亮色主题更适合投影仪' : '切回暗色主题'}>
+          {theme === 'dark' ? '亮色' : '暗色'}
         </button>
       </nav>
       <main className="page">
-        <Suspense fallback={<div className="launch muted">正在加载……</div>}>
+        <Suspense fallback={<div className="page-body"><p className="state">正在加载页面</p></div>}>
         <Routes>
           <Route path="/" element={<LivePage />} />
           <Route path="/duel" element={<DuelPage />} />
