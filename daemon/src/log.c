@@ -16,15 +16,22 @@
 
 static int log_fd = -1;
 
+/*
+ * 重新打开（SIGHUP，配合日志轮转）时不能"先 close 旧 fd 再换新 fd"：其他线程可能正在写，
+ * 会写到已关闭甚至被复用的 fd。改用 dup2 把新文件原子地替换到原来的 fd 号上。
+ */
 int log_open(const char *path)
 {
     int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
     if (fd < 0)
         return -1;
-    if (log_fd >= 0)
-        close(log_fd);
-    log_fd = fd;
-    return 0;
+    if (log_fd < 0) {
+        log_fd = fd;
+        return 0;
+    }
+    int r = dup3(fd, log_fd, O_CLOEXEC);
+    close(fd);
+    return r < 0 ? -1 : 0;
 }
 
 void log_append_locked(int fd, const char *buf, size_t len)

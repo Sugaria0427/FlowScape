@@ -20,17 +20,24 @@
 
 #include "flowscaped.h"
 
-
 static void *reader_main(void *arg)
 {
     struct engine *e = arg;
     char *line = NULL;
     size_t cap = 0;
     ssize_t n;
+    int warned = 0;
     while ((n = getline(&line, &cap, e->from)) > 0) {
         if (strncmp(line, "{\"k\":\"snap\"", 11) == 0) {
+            if ((size_t)n > GS_SNAP_SZ) {
+                if (!warned++)
+                    log_msg("WARN", "引擎 %d 的快照 %zd 字节超过共享内存快照区（%u），已跳过", e->id, n, GS_SNAP_SZ);
+                continue;
+            }
             shm_snap_write(G.shm, e->id, line, (size_t)n);
         } else {
+            if ((size_t)n > GS_RING_SLOT_SZ - 4 && !warned++)
+                log_msg("WARN", "引擎 %d 的事件行 %zd 字节超过环形缓冲区槽位，将被截断", e->id, n);
             shm_ring_push(G.shm, e->id, line, (size_t)n);
             if (strncmp(line, "{\"k\":\"ev\"", 9) == 0)
                 log_append_locked(e->events_fd, line, (size_t)n);
@@ -44,9 +51,10 @@ static void *reader_main(void *arg)
 int engine_start(struct engine *e)
 {
     int in[2], out[2];
-    if (pipe(in) < 0)
+    /* O_CLOEXEC：父进程这一侧的管道 fd 不会泄漏给以后 exec 的任何子进程；子进程 dup2 到 0/1 的副本不带该标志 */
+    if (pipe2(in, O_CLOEXEC) < 0)
         return -1;
-    if (pipe(out) < 0) {
+    if (pipe2(out, O_CLOEXEC) < 0) {
         close(in[0]);
         close(in[1]);
         return -1;
@@ -76,8 +84,6 @@ int engine_start(struct engine *e)
     }
     close(in[0]);
     close(out[1]);
-    fcntl(in[1], F_SETFD, FD_CLOEXEC);
-    fcntl(out[0], F_SETFD, FD_CLOEXEC);
     e->pid = pid;
     e->to_fd = in[1];
     e->from = fdopen(out[0], "r");
