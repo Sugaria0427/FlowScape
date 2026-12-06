@@ -137,7 +137,8 @@ int genconf_fetch(const char *path)
     if (pid < 0)
         return -1;
     if (pid == 0) {
-        /* 子进程：stdout 接到管道写端，exec Python */
+        /* 子进程：恢复信号屏蔽字（主线程已屏蔽 TERM 等），stdout 接到管道写端，exec Python */
+        child_reset_signals();
         dup2(pfd[1], STDOUT_FILENO);
         close(pfd[0]);
         close(pfd[1]);
