@@ -38,7 +38,9 @@ gateway（Python）：mmap 读共享内存 → WebSocket；经控制套接字发
 | 多线程 | `main.c` | recv / clock / control / reader 多个线程；共享状态（共享内存头部写入、引擎重启）用 `state_mu` 串行化，每个引擎管道的写入用独立的 `write_mu` |
 | 调度算法本身 | `engine/gpusim/policy/` | FCFS、SJF、优先级 + 老化、EDF、MLFQ（多级反馈队列）、Stride（比例份额）、CFS（vruntime）；MIG 对应固定分区（内碎片），MPS 按显存装箱对应可变分区（外碎片）；多卡任务一次性分配所有卡，破坏"占有并等待"条件以预防死锁 |
 
-## 3. 现场验证（本机实测记录）
+## 3. 现场验证
+
+`make verify-os`（即 `scripts/verify_os.sh`）一键自动检查下面全部行为，共 28 项，约 25 秒。以下是手工验证的实测记录：
 
 ```console
 $ make -C daemon && ./daemon/build/flowscaped -r run -e engine -p hcfs,stride -x 600
@@ -90,3 +92,8 @@ $ kill -TERM $(cat run/flowscaped.pid)      # 优雅退出
 | 子进程收不到 SIGTERM | 主线程为使用 `sigtimedwait` 屏蔽了信号，屏蔽字经 fork / exec 继承给了子进程 | 子进程 exec 前 `child_reset_signals()` |
 | 多线程进程 fork 后可能死锁 | 子进程只继承调用线程，别的线程持有的锁永远不释放 | 生成器改为 fork + exec 自身；fork 前准备好所有字符串 |
 | 守护进程被 `kill -9` 后共享内存残留 | 没有机会执行 `shm_unlink` | 下次启动时 `shm_create()` 先 unlink 旧段；网关检测到头部里的 pid 已不存在就视为离线 |
+| 守护进程被 `kill -9` 后 PID 文件残留，停止命令可能误杀别的进程 | 旧 pid 可能已被系统复用 | 网关与 `dev.sh` 优先经控制套接字发 `QUIT`；必须发信号时，先对 PID 文件试加 flock：能加上说明没有进程持锁，文件是陈旧的 |
+| SIGHUP 重开日志时，其他线程可能写到已关闭的 fd | 先 `close` 旧 fd 再换新 fd，中间存在窗口，fd 号还可能被别的 `open` 复用 | 用 `dup3(新fd, 旧fd号)` 原子替换，旧 fd 号始终有效 |
+| genconf 子进程继承了屏蔽字 | 它在主线程屏蔽信号之后才 fork | exec 前同样调用 `child_reset_signals()` |
+| 管道 fd 可能泄漏给后续子进程 | 父进程侧 fd 在 fork 之后才设置 `FD_CLOEXEC`，中间存在窗口 | 用 `pipe2(O_CLOEXEC)` 创建，从一开始就带 close-on-exec |
+| 从 `/proc/<pid>/status` 看到守护进程的 `SigBlk` 为 0 | 主线程阻塞在 `sigtimedwait` 期间，内核会临时把正在等待的信号移出它的屏蔽字（`real_blocked`），返回时再恢复 | 这不是 bug：看 `/proc/<pid>/task/*/status`，工作线程在创建时继承了屏蔽字，而且从不调用 sigtimedwait，所以屏蔽字里有这些信号 |
