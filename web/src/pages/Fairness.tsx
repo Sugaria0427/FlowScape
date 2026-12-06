@@ -2,16 +2,11 @@
 import { useMemo, useState } from 'react'
 
 import { useMeta, useReplays } from '../app-state'
-import { Chart, baseOption, cssVar, groupCss } from '../charts'
+import { Chart, baseOption, cssVar, groupCss, policyColor } from '../charts'
 import { clock } from '../theme'
 import type { Replay } from '../types'
 
 const POLICY_CHOICES = ['hcfs', 'stride', 'drf', 'fairshare', 'mlfq', 'fcfs_easy', 'sjf', 'edf']
-const BASE_GRAYS = ['#8a9aa8', '#5f6f7c', '#b8c2cb', '#44525e', '#a3adb6']
-
-export function policyColor(p: string, i: number): string {
-  return p.startsWith('hcfs') ? cssVar('--g-nlp') : BASE_GRAYS[i % BASE_GRAYS.length]
-}
 
 export function FairnessPage() {
   const { meta } = useMeta()
@@ -72,8 +67,8 @@ function FairCharts({ data }: { data: Replay[] }) {
       tooltip: { ...(base.tooltip as object), trigger: 'axis' },
       xAxis: catAxis,
       yAxis: { ...(base.yAxis as object), type: 'value', name },
-      series: data.map((r, i) => ({
-        name: r.policy, type: 'bar', barGap: '10%', itemStyle: { color: policyColor(r.policy, i), borderRadius: [3, 3, 0, 0] },
+      series: data.map((r) => ({
+        name: r.policy, type: 'bar', barGap: '10%', itemStyle: { color: policyColor(r.policy), borderRadius: [3, 3, 0, 0] },
         data: groups.map((g) => Number(r.summary.groups[g.id]?.[key] ?? 0)),
       })),
     })

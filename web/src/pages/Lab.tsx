@@ -3,8 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { api, type LabJob } from '../api'
 import { useMeta } from '../app-state'
-import { Chart, baseOption, cssVar, exportChart } from '../charts'
-import { policyColor } from './Fairness'
+import { Chart, baseOption, cssVar, exportChart, policyColor } from '../charts'
 
 const METRICS: [string, string, boolean][] = [
   ['avg_wait_min', '平均排队（分钟）', false],
@@ -131,8 +130,8 @@ function Results({ job, metric, setMetric }: { job: LabJob; metric: string; setM
         legend: { ...(base.legend as object), data: policies },
         xAxis: { ...(base.xAxis as object), type: 'value', name: '负载系数', axisLabel: { color: ink2 } },
         yAxis: { ...(base.yAxis as object), type: 'value', name: label },
-        series: policies.slice(0, 5).map((p, i) => ({
-          name: p, type: 'line', symbolSize: 7, lineStyle: { width: p.startsWith('hcfs') ? 3 : 2, color: policyColor(p, i) }, itemStyle: { color: policyColor(p, i) },
+        series: policies.slice(0, 5).map((p) => ({
+          name: p, type: 'line', symbolSize: 7, lineStyle: { width: p.startsWith('hcfs') ? 3 : 2, color: policyColor(p) }, itemStyle: { color: policyColor(p) },
           data: table.filter((r) => r.policy === p && r.scenario === s0).map((r) => [r.load, val(r, metric).mean]).sort((a, b) => Number(a[0]) - Number(b[0])),
         })),
       }
@@ -151,9 +150,9 @@ function Results({ job, metric, setMetric }: { job: LabJob; metric: string; setM
       series: scenarios.flatMap((s, i) => [
         {
           type: 'bar', xAxisIndex: i, yAxisIndex: i, barWidth: '60%',
-          data: policies.map((p, k) => {
+          data: policies.map((p) => {
             const r = table.find((x) => x.scenario === s && x.policy === p)
-            return { value: r ? +val(r, metric).mean.toFixed(4) : 0, itemStyle: { color: policyColor(p, k), borderRadius: [3, 3, 0, 0] } }
+            return { value: r ? +val(r, metric).mean.toFixed(4) : 0, itemStyle: { color: policyColor(p), borderRadius: [3, 3, 0, 0] } }
           }),
           label: { show: true, position: 'top', fontSize: 9, color: ink2, formatter: (p: { value: number }) => (Math.abs(p.value) >= 100 ? p.value.toFixed(0) : p.value.toPrecision(3)) },
         },
