@@ -38,6 +38,7 @@ export function useLiveFeed(): LiveFeed {
         if (b.scenario !== sc) return
         const list = Array.from({ length: h.n_engines }, (_, e) => {
           const st = new ClusterStore(m.cluster)
+          st.pruneTerminal = true // 实时模式可能连续跑几个小时，裁剪已结束的旧任务
           st.animate = false
           for (const ev of b.events.get(e) ?? []) st.apply(ev)
           const sn = b.snaps.get(e)
@@ -47,6 +48,8 @@ export function useLiveFeed(): LiveFeed {
         })
         b.stores = list
         setStores(list)
+      }).catch(() => {
+        b.scenario = '' // 元信息拉取失败：清掉标记，下一次头部消息到来时重试
       })
     }
 

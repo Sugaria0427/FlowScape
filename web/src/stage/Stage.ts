@@ -383,7 +383,7 @@ export class Stage {
       }
     }
     // 多卡连接带（同节点直线，跨节点弧线）
-    for (const j of s.jobs.values()) {
+    for (const j of s.activeJobs()) {
       if (j.gpus.length < 2) continue
       const c = groupColor(p, j.group)
       const pts = j.gpus.map((id) => this.cellRects.get(id)).filter(Boolean) as { x: number; y: number; w: number; h: number }[]

@@ -116,6 +116,11 @@ export class ClusterStore {
   groupOverride: Snapshot['groups'] | null = null
   policyState: TimeSample['policy_state'] | null = null
   version = 0
+  /** 未结束的任务（每帧只遍历它们，不遍历全部历史任务） */
+  active = new Set<number>()
+  /** 实时模式：已结束任务超过上限时裁剪最旧的（回放模式要支持拖动，不裁剪） */
+  pruneTerminal = false
+  private gsCache: { v: number; data: ReturnType<ClusterStore['computeGroupStatus']> } | null = null
   private counters = { done: 0, preempts: 0, kills: 0, ddlMissed: 0, waitSum: 0 }
   private satInt = new Map<string, number>()
   private activeInt = new Map<string, number>()
@@ -134,6 +139,8 @@ export class ClusterStore {
   reset(t0 = 0): void {
     this.t = this.t0 = this.lastInt = t0
     this.jobs.clear()
+    this.active.clear()
+    this.gsCache = null
     this.gpus.clear()
     this.gpuOrder = []
     for (const n of this.cluster.nodes)
@@ -211,6 +218,7 @@ export class ClusterStore {
         const w = this.works.get(nj.id)
         if (w != null) nj.work = w
         this.jobs.set(nj.id, nj)
+        this.active.add(nj.id)
         this.fx({ kind: 'arrive', job: nj.id, group: nj.group })
         break
       }
@@ -294,6 +302,8 @@ export class ClusterStore {
         this.freeze(j, t)
         this.release(j)
         j.status = ev.ev === 'finish' ? 'done' : ev.ev === 'timeout' ? 'timeout' : 'failed'
+        this.active.delete(j.id)
+        this.prune()
         j.finish = t
         if (j.work && ev.ev === 'finish') j.doneWork = j.work
         if (ev.ev === 'finish') {
@@ -357,6 +367,22 @@ export class ClusterStore {
     j.gpus = []
   }
 
+  *activeJobs(): Generator<JobView> {
+    for (const id of this.active) {
+      const j = this.jobs.get(id)
+      if (j) yield j
+    }
+  }
+
+  /** 实时模式长时间运行时，只保留最近的已结束任务（字幕、抽屉引用不到的任务会显示为空） */
+  private prune(max = 3000, keep = 2000): void {
+    if (!this.pruneTerminal || this.jobs.size <= max) return
+    for (const [id, j] of this.jobs) {
+      if (this.jobs.size <= keep) break
+      if (!this.active.has(id) && j.status !== 'pending') this.jobs.delete(id)
+    }
+  }
+
   /** 回放模式：上帝视角下每个任务的真实工作量 */
   works = new Map<number, number>()
 
@@ -379,11 +405,14 @@ export class ClusterStore {
       j.work = p.work
       j.live = { progress: p.progress, reported: p.reported_progress, estRemaining: p.est_remaining, realRemaining: p.real_remaining, runElapsed: p.run_elapsed }
     }
-    for (const j of this.jobs.values())
-      if (!seen.has(j.id) && (j.status === 'pending' || j.gpus.length)) {
+    for (const id of [...this.active])
+      if (!seen.has(id)) {
+        const j = this.jobs.get(id)!
         j.gpus = []
         j.status = 'done'
+        this.active.delete(id)
       }
+    this.prune()
     for (const sg of s.gpus) {
       const g = this.gpus.get(sg.id)
       if (!g) continue
@@ -428,24 +457,30 @@ export class ClusterStore {
 
   pendingGpusByGroup(): Map<string, number> {
     const m = new Map<string, number>()
-    for (const j of this.jobs.values()) if (j.status === 'pending') m.set(j.group, (m.get(j.group) ?? 0) + j.gpuCount)
+    for (const j of this.activeJobs()) if (j.status === 'pending') m.set(j.group, (m.get(j.group) ?? 0) + j.gpuCount)
     return m
   }
 
   /** 每组排队中的任务（按本轮排队开始时间） */
   pendingByGroup(): Map<string, JobView[]> {
     const m = new Map<string, JobView[]>(this.groups.map((g) => [g.id, []]))
-    for (const j of this.jobs.values()) if (j.status === 'pending') m.get(j.group)?.push(j)
+    for (const j of this.activeJobs()) if (j.status === 'pending') m.get(j.group)?.push(j)
     for (const l of m.values()) l.sort((a, b) => a.queueSince - b.queueSince || a.id - b.id)
     return m
   }
 
-  groupStatus(): { id: string; name: string; entitled: number; held: number; pending: number; satNow: number; satAvg: number }[] {
+  /** 按版本号缓存：舞台每帧、React 面板每次渲染都会调用 */
+  groupStatus() {
+    if (this.gsCache?.v !== this.version) this.gsCache = { v: this.version, data: this.computeGroupStatus() }
+    return this.gsCache.data
+  }
+
+  private computeGroupStatus(): { id: string; name: string; entitled: number; held: number; pending: number; satNow: number; satAvg: number }[] {
     const ent = this.entitled()
     const held = this.heldByGroup()
     const pend = this.pendingGpusByGroup()
     const pendJobs = new Map<string, number>()
-    for (const j of this.jobs.values()) if (j.status === 'pending') pendJobs.set(j.group, (pendJobs.get(j.group) ?? 0) + 1)
+    for (const j of this.activeJobs()) if (j.status === 'pending') pendJobs.set(j.group, (pendJobs.get(j.group) ?? 0) + 1)
     return this.groups.map((g) => {
       const o = this.groupOverride?.[g.id]
       const h = held.get(g.id) ?? 0
@@ -467,7 +502,7 @@ export class ClusterStore {
     for (const v of this.heldByGroup().values()) held += v
     let queue = 0
     let running = 0
-    for (const j of this.jobs.values()) {
+    for (const j of this.activeJobs()) {
       if (j.status === 'pending') queue++
       else if (j.gpus.length) running++
     }
