@@ -1,50 +1,60 @@
 /**
- * 设计令牌：铁路调度台风格。
+ * 设计令牌：信号楼联锁控制台风格（与 index.css 的 CSS 变量逐项对应）。
  * 课题组颜色来自经 CVD 校验的分类色板（与论文出图同序：nlp, cv, sys, ug, conf, rl），深浅两套各自校验。
- * 红色只表示抢占/故障，琥珀色只表示预留/警告，从不用于区分课题组。
+ * 红色只表示抢占/故障，琥珀色只表示预留/警告，从不用于区分课题组；
+ * route（进路白光带）是唯一的强调色：选中、当前、领先。
  */
 export type ThemeName = 'dark' | 'light'
 
 export interface Palette {
   bg: number
+  bg2: number
   panel: number
+  panel2: number
   rail: number
-  railLit: number
+  rail2: number
+  route: number
+  routeInk: number
   ink: number
   ink2: number
   muted: number
   groups: number[]
   critical: number
   warning: number
-  good: number
 }
 
 export const PALETTES: Record<ThemeName, Palette> = {
   dark: {
-    bg: 0x13212e,
-    panel: 0x1b2c3b,
-    rail: 0x2e4458,
-    railLit: 0x6f8aa3,
-    ink: 0xe8eef3,
-    ink2: 0x9fb2c3,
-    muted: 0x6c8196,
+    bg: 0x18211f,
+    bg2: 0x1c2624,
+    panel: 0x202b28,
+    panel2: 0x283532,
+    rail: 0x3a4945,
+    rail2: 0x2b3834,
+    route: 0xe9f0ea,
+    routeInk: 0x18211f,
+    ink: 0xeef2ee,
+    ink2: 0xa2b0aa,
+    muted: 0x6d7c76,
     groups: [0x3987e5, 0xd95926, 0x199e70, 0xc98500, 0xd55181, 0x008300],
-    critical: 0xd03b3b,
-    warning: 0xfab219,
-    good: 0x0ca30c,
+    critical: 0xe5484d,
+    warning: 0xf5b53a,
   },
   light: {
-    bg: 0xeef2f5,
-    panel: 0xffffff,
-    rail: 0xc5d0da,
-    railLit: 0x5b7389,
-    ink: 0x14212d,
-    ink2: 0x4a5b6b,
-    muted: 0x7b8a98,
+    bg: 0xe6ebe6,
+    bg2: 0xdde3dd,
+    panel: 0xf6f8f5,
+    panel2: 0xecf0eb,
+    rail: 0xc2cbc6,
+    rail2: 0xd3dad5,
+    route: 0x1c2624,
+    routeInk: 0xf6f8f5,
+    ink: 0x141c1a,
+    ink2: 0x4a5854,
+    muted: 0x7c8984,
     groups: [0x2a78d6, 0xeb6834, 0x1baf7a, 0xeda100, 0xe87ba4, 0x008300],
-    critical: 0xd03b3b,
-    warning: 0xc98500,
-    good: 0x0ca30c,
+    critical: 0xc8322f,
+    warning: 0xb57a00,
   },
 }
 

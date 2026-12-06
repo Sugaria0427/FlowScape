@@ -191,7 +191,7 @@ export class Stage {
       g.moveTo(LANE_X0 - 10, y).lineTo(LANE_HEAD + 12, y).stroke({ width: 2, color: p.rail })
       for (let x = LANE_X0; x <= LANE_HEAD; x += SLOT) g.moveTo(x, y - 4).lineTo(x, y + 4).stroke({ width: 1, color: p.rail, alpha: 0.7 })
       // 信号机
-      g.circle(LANE_HEAD + 22, y, 4).fill({ color: p.railLit })
+      g.circle(LANE_HEAD + 22, y, 4).fill({ color: p.ink2 })
       // 通往机房的咽喉曲线
       g.moveTo(LANE_HEAD + 26, y).bezierCurveTo(LANE_HEAD + 90, y, ROOM_X - 70, this.H / 2, ROOM_X - 14, this.H / 2).stroke({ width: 1.5, color: p.rail, alpha: 0.8 })
       // 车站标记
