@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import os
 import signal
 import subprocess
@@ -196,7 +197,7 @@ async def daemon_status():
 
 @app.post("/api/daemon/start")
 async def daemon_start(req: StartReq):
-    if hub.hdr is not None:
+    if hub.hdr is not None or running_daemon_pid() is not None:
         raise HTTPException(409, "守护进程已在运行")
     if not DAEMON_BIN.exists():
         raise HTTPException(500, f"未找到 {DAEMON_BIN}，请先 make -C daemon")
@@ -216,13 +217,39 @@ async def daemon_start(req: StartReq):
     return {"ok": True, "msg": out.decode("utf-8", "replace").strip()}
 
 
+def running_daemon_pid() -> int | None:
+    """PID 文件被 flock 锁着才说明守护进程真在运行。
+
+    守护进程被 kill -9 后 PID 文件会残留，里面的 pid 可能已被别的进程复用，
+    所以不能只读文件就发信号：能加上锁 → 没有进程持锁 → 文件是陈旧的。
+    """
+    try:
+        fd = os.open(RUN_DIR / "flowscaped.pid", os.O_RDONLY)
+    except FileNotFoundError:
+        return None
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            txt = os.read(fd, 32).decode(errors="replace").strip()
+            return int(txt) if txt.isdigit() else None
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return None
+    finally:
+        os.close(fd)
+
+
 @app.post("/api/daemon/stop")
 async def daemon_stop():
-    pidfile = RUN_DIR / "flowscaped.pid"
+    # 优先走控制通道（与 gpuctl quit 相同，触发统一的优雅退出流程）
     try:
-        pid = int(pidfile.read_text().strip())
-    except (FileNotFoundError, ValueError) as e:
-        raise HTTPException(404, "守护进程未运行") from e
+        resp = await control_client.send(RUN_DIR, "QUIT")
+        return {"ok": True, "resp": resp}
+    except control_client.ControlError:
+        pass
+    pid = running_daemon_pid()
+    if pid is None:
+        raise HTTPException(404, "守护进程未运行")
     os.kill(pid, signal.SIGTERM)
     return {"ok": True, "pid": pid}
 
