@@ -22,16 +22,20 @@ echo "==> 安装前端依赖"
 (cd web && npm install --silent)
 mkdir -p run
 
+# 退出时经控制通道让守护进程优雅退出；不直接 kill PID 文件里的 pid（守护进程被 kill -9 后
+# PID 文件会残留，里面的 pid 可能已被别的进程复用）
+stop_daemon() { ./daemon/build/gpuctl -r run quit >/dev/null 2>&1 || true; }
+
 if [[ "${1:-}" == "--dev" ]]; then
   echo "==> 启动网关（后台）与 Vite 开发服务器"
   (cd gateway && uv run uvicorn gateway.app:app --port 8765) &
   GW=$!
-  trap 'kill $GW 2>/dev/null; [[ -f run/flowscaped.pid ]] && kill "$(cat run/flowscaped.pid)" 2>/dev/null || true' EXIT
+  trap 'kill $GW 2>/dev/null; stop_daemon' EXIT
   (cd web && npm run dev)
 else
   echo "==> 构建前端"
   (cd web && npm run build >/dev/null)
   echo "==> 启动网关：http://127.0.0.1:8765  （Ctrl+C 退出，会一并停止守护进程）"
-  trap '[[ -f run/flowscaped.pid ]] && kill "$(cat run/flowscaped.pid)" 2>/dev/null || true' EXIT
-  cd gateway && uv run uvicorn gateway.app:app --port 8765
+  trap stop_daemon EXIT
+  (cd gateway && uv run uvicorn gateway.app:app --port 8765)
 fi

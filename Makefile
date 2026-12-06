@@ -1,5 +1,5 @@
 # FlowScape 顶层构建
-.PHONY: all build daemon engine gateway web test diagrams experiments clean
+.PHONY: all build daemon engine gateway web test verify-os diagrams experiments clean
 
 all: build
 
@@ -17,8 +17,13 @@ gateway:
 web:
 	cd web && npm install --silent && npm run build
 
-test:
+test: daemon
 	cd engine && uv run pytest -q
+	cd gateway && uv run --group dev pytest -q
+
+# 守护进程的 OS 行为（守护化、IPC、信号、监护、优雅退出），约 25 秒
+verify-os: daemon
+	scripts/verify_os.sh
 
 # PlantUML 图：未安装 plantuml 时只提示不报错（Arch：sudo pacman -S plantuml）
 diagrams:
