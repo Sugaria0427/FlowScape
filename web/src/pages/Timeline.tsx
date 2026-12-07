@@ -81,7 +81,7 @@ function PhaseLegend() {
       {sw('var(--rail)', '排队')}
       {sw('var(--g-nlp)', '运行（颜色 = 课题组）')}
       {sw('var(--g-nlp)', '启动 / 恢复', 0.4)}
-      {sw('var(--route)', '保存 checkpoint')}
+      {sw('var(--ink)', '保存 checkpoint')}
       {sw('var(--critical)', '被抢占，宽限期内存盘')}
       <li><svg width="12" height="12" aria-hidden><path d="M1 2h10L6 11z" fill="var(--critical)" /></svg>重新排队</li>
       <li><svg width="12" height="12" aria-hidden><path d="M2 2l8 8M10 2l-8 8" stroke="var(--critical)" strokeWidth="2" /></svg>超时被杀</li>
@@ -106,7 +106,7 @@ function zoomStyle() {
 const PHASE_ALPHA: Record<string, number> = { running: 0.95, starting: 0.4, ckpt: 1, preempting: 1, queue: 1 }
 
 function segColor(phase: string, group: string): string {
-  if (phase === 'ckpt') return cssVar('--route')
+  if (phase === 'ckpt') return cssVar('--ink')
   if (phase === 'preempting') return cssVar('--critical')
   if (phase === 'queue') return cssVar('--rail')
   return groupCss(group)
@@ -265,7 +265,7 @@ function JobCard({ r, id, onClose }: { r: Replay; id: number; onClose: () => voi
   const acc: [string, number, string, number][] = [
     ['运行', j.acc.running ?? 0, groupCss(j.group), 1],
     ['启动', j.acc.startup ?? 0, groupCss(j.group), 0.4],
-    ['存盘', j.acc.ckpt ?? 0, cssVar('--route'), 1],
+    ['存盘', j.acc.ckpt ?? 0, cssVar('--ink'), 1],
     ['宽限', j.acc.preempt ?? 0, cssVar('--critical'), 1],
   ]
   const accSum = acc.reduce((a, b) => a + b[1], 0) || 1

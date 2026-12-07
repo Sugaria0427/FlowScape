@@ -83,7 +83,7 @@ export function LabPage() {
         <p>批量跑"场景 × 策略 × 随机种子"，按种子取均值和标准差。这里的数字和图可以直接放进论文；每个人可以挑自己关心的场景和指标出自己的图。</p>
       </div>
       {meta && (
-        <section className="config" aria-label="实验配置">
+        <section className="config plate" aria-label="实验配置">
           <div className="field">
             <span className="lbl">场景</span>
             <div className="chips">

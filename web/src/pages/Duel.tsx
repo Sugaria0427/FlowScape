@@ -109,7 +109,7 @@ export function DuelPage() {
     return (
       <>
         <Launch meta={meta} duel onReplay={start} pending={loading} title="算法对决"
-          lead="两个调度策略吃同一份任务流（同一随机种子、同一时钟），上下同步播放。哪边股道先堵死、哪边的卡空着，一眼就能看出来。" />
+          lead="两个调度策略吃同一份任务流（同一随机种子、同一时钟），上下同步播放。哪边的队列先堵死、哪边的卡空着，一眼就能看出来。" />
         {feed.online && feed.stores.length === 1 && <p className="page-body muted">当前守护进程只跑了一个策略；要对决，启动时选两个策略。</p>}
       </>
     )
