@@ -1,15 +1,18 @@
-/** 实验室：批量运行（场景 × 策略 × 种子 × 负载），对比图、结果表、CSV/PNG 下载 */
+/** 实验室：批量运行（场景 × 策略 × 种子 × 负载），名次矩阵、误差点图、结果表、CSV/PNG 下载 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { api, type LabJob } from '../api'
 import { useMeta } from '../app-state'
-import { Chart, baseOption, cssVar, exportChart, policyColor } from '../charts'
+import { Chart, baseOption, cellSeries, cssVar, exportChart, isOurs, policyColor, policySymbol, seqRamp, shortLabel } from '../charts'
+import { Chip } from '../components/viz/Chip'
+import { InlineBar } from '../components/viz/InlineBar'
+import type { Meta } from '../types'
 
 const METRICS: [string, string, boolean][] = [
   ['avg_wait_min', '平均排队（分钟）', false],
-  ['min_group_satisfaction', '最低组配额满足率', true],
+  ['min_group_satisfaction', '最吃亏组的配额满足率', true],
   ['jain_satisfaction', '组间 Jain 公平指数', true],
-  ['worst_group_slowdown', '最惨组平均 slowdown', false],
+  ['worst_group_slowdown', '最吃亏组平均 slowdown', false],
   ['throughput_h', '吞吐量（任务/小时）', true],
   ['avg_jct_h', '平均完成时间 JCT（小时）', false],
   ['short_avg_wait_min', '短任务平均排队（分钟）', false],
@@ -52,6 +55,7 @@ export function LabPage() {
     api.labJob(id).then((j) => {
       setJob(j)
       if (j.status === 'running') timer.current = window.setTimeout(() => poll(id), 800)
+      else if (j.status === 'done') history.replaceState(null, '', `/lab?job=${id}`)
     }).catch((e) => setErr(e.message))
   }
 
@@ -69,41 +73,71 @@ export function LabPage() {
 
   const total = scen.length * pols.length * seeds * Math.max(1, loads.split(/[,，\s]+/).filter(Boolean).length)
   const toggle = (xs: string[], set: (v: string[]) => void, v: string) => set(xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v])
+  const running = job?.status === 'running'
+  const eta = running && job.done > 0 ? Math.round((job.elapsed_s / job.done) * (job.total - job.done)) : null
 
   return (
-    <div className="pad">
-      <h1>实验室</h1>
-      <p className="lead">批量跑"场景 × 策略 × 随机种子"，按种子取均值和标准差。这里的数字和图可以直接放进论文；每个人可以选自己关心的场景和指标出自己的图。</p>
+    <div className="page-body">
+      <div className="page-head">
+        <h1>实验室</h1>
+        <p>批量跑"场景 × 策略 × 随机种子"，按种子取均值和标准差。这里的数字和图可以直接放进论文；每个人可以挑自己关心的场景和指标出自己的图。</p>
+      </div>
       {meta && (
-        <div className="panel" style={{ marginBottom: 16 }}>
-          <div className="form" style={{ gridTemplateColumns: '90px 1fr' }}>
-            <span>场景</span>
-            <div className="checks">
-              {meta.scenarios.map((s) => <label key={s.name} title={s.description}><input type="checkbox" checked={scen.includes(s.name)} onChange={() => toggle(scen, setScen, s.name)} />{s.title}</label>)}
+        <section className="config" aria-label="实验配置">
+          <div className="field">
+            <span className="lbl">场景</span>
+            <div className="chips">
+              {meta.scenarios.map((s) => <Chip key={s.name} on={scen.includes(s.name)} title={s.description} onClick={() => toggle(scen, setScen, s.name)}>{s.title}</Chip>)}
             </div>
-            <span>策略</span>
-            <div className="checks">
-              {meta.presets.map((p) => <label key={p.name}><input type="checkbox" checked={pols.includes(p.name)} onChange={() => toggle(pols, setPols, p.name)} />{p.label}</label>)}
-            </div>
-            <label htmlFor="seeds">随机种子数</label>
-            <input id="seeds" type="number" min={1} max={10} value={seeds} onChange={(e) => setSeeds(Math.max(1, Math.min(10, Number(e.target.value))))} style={{ width: 80 }} />
-            <label htmlFor="loads">负载系数</label>
-            <input id="loads" type="text" placeholder="留空用场景默认；负载扫描如 0.6,0.8,1.0,1.2" value={loads} onChange={(e) => setLoads(e.target.value)} />
-            <span />
-            <label><input type="checkbox" checked={plots} onChange={(e) => setPlots(e.target.checked)} /> 同时生成论文用 PNG（matplotlib，稍慢）</label>
+          </div>
+          <PolicyChips meta={meta} pols={pols} onToggle={(p) => toggle(pols, setPols, p)} />
+          <div className="config-row">
+            <label className="field">
+              <span className="lbl">随机种子数</span>
+              <input type="number" min={1} max={10} value={seeds} onChange={(e) => setSeeds(Math.max(1, Math.min(10, Number(e.target.value))))} style={{ width: 90 }} />
+            </label>
+            <label className="field grow">
+              <span className="lbl">负载系数（留空用场景默认；做负载扫描就填 0.6,0.8,1.0,1.2）</span>
+              <input type="text" placeholder="例如 0.6,0.8,1.0,1.2" value={loads} onChange={(e) => setLoads(e.target.value)} />
+            </label>
+            <label className="switch" style={{ alignSelf: 'end', height: 32 }}><input type="checkbox" checked={plots} onChange={(e) => setPlots(e.target.checked)} />同时生成论文用 PNG（matplotlib，稍慢）</label>
           </div>
           <div className="actions">
-            <button className="btn primary" disabled={!scen.length || !pols.length || job?.status === 'running'} onClick={run}>
-              运行 {total} 次仿真
+            <button className="btn primary big" disabled={!scen.length || !pols.length || running} onClick={run}>
+              {running ? '正在运行' : `运行 ${total} 次仿真`}
             </button>
-            {job?.status === 'running' && <span className="muted">已完成 {job.done} / {job.total}，用时 {job.elapsed_s} 秒</span>}
+            {!running && <span className="muted">{scen.length} 个场景 × {pols.length} 个策略 × {seeds} 个种子{total > 60 ? '，次数较多，可能要几分钟' : ''}</span>}
+            {running && (
+              <div className="runbar" role="progressbar" aria-valuemin={0} aria-valuemax={job.total} aria-valuenow={job.done}>
+                <div className="progress"><span style={{ width: `${(job.done / job.total) * 100}%` }} /></div>
+                <span className="muted num">{job.done} / {job.total}，已用 {job.elapsed_s} 秒{eta != null ? `，大约还要 ${eta} 秒` : ''}</span>
+              </div>
+            )}
           </div>
-          {job?.status === 'running' && <div className="progress" style={{ marginTop: 10 }}><span style={{ width: `${(job.done / job.total) * 100}%` }} /></div>}
           {err && <p className="error">{err}</p>}
           {job?.status === 'error' && <p className="error">实验出错：{job.error}</p>}
-        </div>
+        </section>
       )}
-      {job?.status === 'done' && job.table && <Results job={job} metric={metric} setMetric={setMetric} />}
+      {job?.status === 'done' && job.table && meta && <Results job={job} meta={meta} metric={metric} setMetric={setMetric} />}
+    </div>
+  )
+}
+
+function PolicyChips({ meta, pols, onToggle }: { meta: Meta; pols: string[]; onToggle: (p: string) => void }) {
+  const groups: [string, Meta['presets']][] = [
+    ['对照基线', meta.presets.filter((p) => !isOurs(p.name))],
+    ['HCFS 及消融', meta.presets.filter((p) => isOurs(p.name))],
+  ]
+  return (
+    <div className="policy-groups">
+      {groups.map(([title, ps]) => (
+        <div className="field" key={title}>
+          <span className="lbl">{title}</span>
+          <div className="chips">
+            {ps.map((p) => <Chip key={p.name} on={pols.includes(p.name)} color={policyColor(p.name)} title={p.label} onClick={() => onToggle(p.name)}>{shortLabel(p.label)}</Chip>)}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -111,116 +145,190 @@ export function LabPage() {
 type Row = NonNullable<LabJob['table']>[number]
 const val = (r: Row, m: string) => (r[m] as { mean: number; std: number }) ?? { mean: 0, std: 0 }
 
-function Results({ job, metric, setMetric }: { job: LabJob; metric: string; setMetric: (m: string) => void }) {
+function Results({ job, meta, metric, setMetric }: { job: LabJob; meta: Meta; metric: string; setMetric: (m: string) => void }) {
   const table = job.table!
-  const scenarios = [...new Set(table.map((r) => r.scenario))]
+  const scenarios = useMemo(() => [...new Set(table.map((r) => r.scenario))], [table])
   const policies = job.spec.policies
   const [label, higher] = METRICS.find((m) => m[0] === metric)!.slice(1) as [string, boolean]
   const chartBox = useRef<HTMLDivElement>(null)
-  const loads = [...new Set(table.map((r) => r.load))]
+  const loads = useMemo(() => [...new Set(table.map((r) => r.load))], [table])
   const sweep = loads.length > 1
+  const pl = (p: string) => shortLabel(meta.presets.find((x) => x.name === p)?.label ?? p)
+  const sl = (s: string) => meta.scenarios.find((x) => x.name === s)?.title ?? s
+  const cell = (s: string, p: string) => table.find((x) => x.scenario === s && x.policy === p && (!sweep || x.load === loads[loads.length - 1]))
+  const better = (a: number, b: number) => (higher ? b - a : a - b)
 
-  const option = useMemo(() => {
+  // 每个场景内各策略的名次（1 = 最好）
+  const ranks = useMemo(() => {
+    const m = new Map<string, Map<string, number>>()
+    for (const s of scenarios) {
+      const vs = policies.map((p) => ({ p, v: cell(s, p) ? val(cell(s, p)!, metric).mean : NaN })).filter((x) => isFinite(x.v))
+      vs.sort((a, b) => better(a.v, b.v))
+      m.set(s, new Map(vs.map((x, i) => [x.p, i + 1])))
+    }
+    return m
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table, metric])
+
+  const heat = useMemo(() => {
+    const base = baseOption()
+    const ramp = seqRamp(cssVar('--ink'), 0.1)
+    const n = policies.length
+    const data = scenarios.flatMap((s, y) => policies.map((p, x) => {
+      const r = ranks.get(s)?.get(p)
+      const t = r ? 1 - (r - 1) / Math.max(1, n - 1) : 0
+      const c = cell(s, p)
+      return { value: [x, y, r ?? '—'], itemStyle: { color: ramp(t * 0.85) }, label: r ? String(r) : '—', labelColor: t > 0.55 ? cssVar('--bg') : cssVar('--ink'), raw: c ? val(c, metric) : null }
+    }))
+    return {
+      ...base,
+      grid: { left: 110, right: 12, top: 8, bottom: 64 },
+      tooltip: {
+        ...(base.tooltip as object), trigger: 'item',
+        formatter: (p: { data: { value: [number, number, number]; raw: { mean: number; std: number } | null } }) =>
+          `${sl(scenarios[p.data.value[1]])} / ${pl(policies[p.data.value[0]])}<br/>第 ${p.data.value[2]} 名，${p.data.raw ? `${fmt(p.data.raw.mean)} ± ${fmt(p.data.raw.std)}` : '无数据'}`,
+      },
+      xAxis: { type: 'category', data: policies.map(pl), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: cssVar('--ink'), interval: 0, fontSize: 12, width: 90, overflow: 'break' } },
+      yAxis: { type: 'category', data: scenarios.map(sl), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: cssVar('--ink'), fontSize: 13 } },
+      series: [cellSeries(data, 18)],
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ranks, scenarios, policies])
+
+  const dots = useMemo(() => {
     const base = baseOption()
     const ink2 = cssVar('--ink-2')
     if (sweep) {
       const s0 = scenarios[0]
       return {
         ...base,
-        legend: { ...(base.legend as object), data: policies },
-        xAxis: { ...(base.xAxis as object), type: 'value', name: '负载系数', axisLabel: { color: ink2 } },
+        grid: { left: 56, right: 140, top: 40, bottom: 40 },
+        legend: { ...(base.legend as object), data: policies.map(pl) },
+        xAxis: { ...(base.xAxis as object), type: 'value', name: '负载系数', nameLocation: 'middle', nameGap: 28, axisLabel: { color: ink2 } },
         yAxis: { ...(base.yAxis as object), type: 'value', name: label },
-        series: policies.slice(0, 5).map((p) => ({
-          name: p, type: 'line', symbolSize: 7, lineStyle: { width: p.startsWith('hcfs') ? 3 : 2, color: policyColor(p) }, itemStyle: { color: policyColor(p) },
+        series: policies.map((p) => ({
+          name: pl(p), type: 'line', symbol: policySymbol(p), symbolSize: 9, lineStyle: { width: isOurs(p) ? 3 : 2, color: policyColor(p) }, itemStyle: { color: policyColor(p) },
+          endLabel: { show: true, formatter: '{a}', color: ink2, fontSize: 11 }, labelLayout: { moveOverlap: 'shiftY' },
           data: table.filter((r) => r.policy === p && r.scenario === s0).map((r) => [r.load, val(r, metric).mean]).sort((a, b) => Number(a[0]) - Number(b[0])),
         })),
       }
     }
-    // 每个场景一个小图（grid），策略为类目轴；本项目算法蓝色，其余灰色
+    // 每个场景一个横向小图：策略按表现排序（最好的在上），点为均值，横线为 ± 1 个标准差
     const n = scenarios.length
     const cols = Math.min(3, n)
-    const grids = scenarios.map((_, i) => ({ left: `${(i % cols) * (100 / cols) + 7}%`, width: `${100 / cols - 10}%`, top: `${Math.floor(i / cols) * (100 / Math.ceil(n / cols)) + 9}%`, height: `${100 / Math.ceil(n / cols) - 18}%` }))
+    const rowsN = Math.ceil(n / cols)
+    const gw = 100 / cols
+    const gh = 100 / rowsN
+    const grids = scenarios.map((_, i) => ({ left: `${(i % cols) * gw + 1}%`, width: `${gw - 4}%`, top: `${Math.floor(i / cols) * gh + 8}%`, height: `${gh - 16}%`, containLabel: true }))
+    const order = scenarios.map((s) => {
+      const r = ranks.get(s)!
+      return [...policies].filter((p) => r.has(p)).sort((a, b) => r.get(a)! - r.get(b)!)
+    })
     return {
       ...base,
-      title: scenarios.map((s, i) => ({ text: s, left: grids[i].left, top: `${parseFloat(grids[i].top) - 7}%`, textStyle: { fontSize: 12, color: cssVar('--ink') } })),
+      title: scenarios.map((s, i) => ({ text: sl(s), left: grids[i].left, top: `${parseFloat(grids[i].top) - 6}%`, textStyle: { fontSize: 13, fontWeight: 600, color: cssVar('--ink') } })),
       grid: grids,
-      tooltip: { trigger: 'item', backgroundColor: cssVar('--panel'), borderColor: cssVar('--rail'), textStyle: { color: cssVar('--ink') } },
-      xAxis: scenarios.map((_, i) => ({ gridIndex: i, type: 'category', data: policies, axisLabel: { color: ink2, rotate: 30, fontSize: 10 }, axisLine: { lineStyle: { color: cssVar('--rail') } } })),
-      yAxis: scenarios.map((_, i) => ({ gridIndex: i, type: 'value', axisLabel: { color: ink2, fontSize: 10 }, splitLine: { lineStyle: { color: cssVar('--rail'), opacity: 0.5 } } })),
+      tooltip: { ...(base.tooltip as object), trigger: 'item', formatter: (p: { data: { v: { mean: number; std: number }; p: string } }) => `${pl(p.data.p)}<br/>${fmt(p.data.v.mean)} ± ${fmt(p.data.v.std)}` },
+      xAxis: scenarios.map((_, i) => ({ ...(base.xAxis as object), gridIndex: i, type: 'value', splitNumber: 3, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: cssVar('--rail-2'), type: 'dashed' } }, axisLabel: { color: ink2, fontFamily: cssVar('--num'), formatter: (v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : String(+v.toFixed(2))) } })),
+      yAxis: scenarios.map((_, i) => ({ gridIndex: i, type: 'category', inverse: true, data: order[i].map(pl), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: cssVar('--ink'), fontSize: 12 } })),
       series: scenarios.flatMap((s, i) => [
         {
-          type: 'bar', xAxisIndex: i, yAxisIndex: i, barWidth: '60%',
-          data: policies.map((p) => {
-            const r = table.find((x) => x.scenario === s && x.policy === p)
-            return { value: r ? +val(r, metric).mean.toFixed(4) : 0, itemStyle: { color: policyColor(p), borderRadius: [3, 3, 0, 0] } }
-          }),
-          label: { show: true, position: 'top', fontSize: 9, color: ink2, formatter: (p: { value: number }) => (Math.abs(p.value) >= 100 ? p.value.toFixed(0) : p.value.toPrecision(3)) },
+          type: 'custom', xAxisIndex: i, yAxisIndex: i, silent: true,
+          data: order[i].map((p, k) => { const v = val(cell(s, p)!, metric); return [v.mean - v.std, v.mean + v.std, k] }),
+          renderItem: (_: unknown, api: { value: (i: number) => number; coord: (p: number[]) => number[] }) => {
+            const a = api.coord([Math.max(0, api.value(0)), api.value(2)])
+            const b = api.coord([api.value(1), api.value(2)])
+            return { type: 'group', children: [
+              { type: 'line', shape: { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }, style: { stroke: ink2, lineWidth: 1.5 } },
+              { type: 'line', shape: { x1: a[0], y1: a[1] - 4, x2: a[0], y2: a[1] + 4 }, style: { stroke: ink2, lineWidth: 1.5 } },
+              { type: 'line', shape: { x1: b[0], y1: b[1] - 4, x2: b[0], y2: b[1] + 4 }, style: { stroke: ink2, lineWidth: 1.5 } },
+            ] }
+          },
         },
         {
-          type: 'custom', xAxisIndex: i, yAxisIndex: i, z: 3,
-          data: policies.map((p, k) => {
-            const r = table.find((x) => x.scenario === s && x.policy === p)
-            const v = r ? val(r, metric) : { mean: 0, std: 0 }
-            return [k, v.mean - v.std, v.mean + v.std]
+          type: 'scatter', xAxisIndex: i, yAxisIndex: i, z: 3,
+          data: order[i].map((p, k) => {
+            const v = val(cell(s, p)!, metric)
+            const show = isOurs(p) || k === 0
+            return {
+              value: [v.mean, k], p, v, symbol: policySymbol(p), symbolSize: isOurs(p) ? 13 : 10,
+              itemStyle: { color: policyColor(p), borderColor: cssVar('--bg'), borderWidth: 2 },
+              label: { show, position: 'right', distance: 10, color: cssVar('--ink'), fontFamily: cssVar('--num'), fontSize: 13, formatter: () => fmt(v.mean) },
+            }
           }),
-          renderItem: (_: unknown, api: { value: (i: number) => number; coord: (p: number[]) => number[] }) => {
-            const lo = api.coord([api.value(0), api.value(1)])
-            const hi = api.coord([api.value(0), api.value(2)])
-            return { type: 'line', shape: { x1: lo[0], y1: lo[1], x2: hi[0], y2: hi[1] }, style: { stroke: ink2, lineWidth: 1 } }
-          },
-          tooltip: { show: false },
         },
       ]),
     }
-  }, [table, scenarios, policies, metric, label, sweep, loads])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table, scenarios, policies, metric, label, sweep, ranks])
+
+  const main = policies.find((p) => p === 'hcfs') ?? policies.find(isOurs)
+  const wins = main ? scenarios.filter((s) => ranks.get(s)?.get(main) === 1).length : 0
+  const others = main ? scenarios.filter((s) => ranks.get(s)?.get(main) !== 1) : []
 
   return (
     <>
-      <div className="toolbar">
-        <select value={metric} onChange={(e) => setMetric(e.target.value)} aria-label="指标">
-          {METRICS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-        <span className="muted">{higher ? '越高越好' : '越低越好'}，竖线为 ± 1 个标准差</span>
-        <button className="btn" onClick={() => exportChart(chartBox.current, `${metric}`)}>导出 PNG</button>
+      <div className="controls results-bar">
+        <label className="field">
+          <span className="lbl">看哪个指标</span>
+          <select value={metric} onChange={(e) => setMetric(e.target.value)}>
+            {METRICS.map(([k, l, h]) => <option key={k} value={k}>{l}（{h ? '越高越好' : '越低越好'}）</option>)}
+          </select>
+        </label>
+        <button className="btn" onClick={() => exportChart(chartBox.current, `${metric}`)}>导出点图 PNG</button>
       </div>
-      <div className="panel tall" ref={chartBox} style={{ marginBottom: 18 }}>
-        <h3>{label}{sweep ? `（${scenarios[0]}，负载扫描）` : ''}</h3>
-        <p className="sub">本项目算法为蓝色，基线为灰色。</p>
-        <Chart option={option as never} />
-      </div>
-      <div className="panel" style={{ overflowX: 'auto', marginBottom: 18 }}>
-        <h3>结果表</h3>
-        <p className="sub">均值 ± 标准差（{job.spec.seeds.length} 个种子）。每个场景内每列最优值加粗。</p>
-        <table className="data">
-          <thead>
-            <tr><th>场景 / 策略</th>{sweep && <th>负载</th>}{METRICS.map(([k, l]) => <th key={k}>{l}</th>)}</tr>
-          </thead>
-          <tbody>
-            {table.map((r, i) => {
-              const same = table.filter((x) => x.scenario === r.scenario && x.load === r.load)
-              return (
-                <tr key={i} className={r.policy.startsWith('hcfs') ? 'ours' : ''}>
-                  <td>{r.scenario} / {r.policy}</td>
-                  {sweep && <td>{r.load ?? '—'}</td>}
-                  {METRICS.map(([k, , hi]) => {
-                    const v = val(r, k)
-                    const best = (hi ? Math.max : Math.min)(...same.map((x) => val(x, k).mean))
-                    return <td key={k} className={v.mean === best ? 'best' : ''}>{fmt(v.mean)}<span className="muted"> ± {fmt(v.std)}</span></td>
-                  })}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      {job.files && (
-        <div className="panel">
-          <h3>下载</h3>
-          <p className="sub">CSV 可直接用 Excel 打开；figs/ 下是 matplotlib 生成的论文图。</p>
-          <div className="checks">
-            {job.files.map((f) => <a key={f} href={`/api/lab/jobs/${job.id}/file/${f}`}>{f}</a>)}
-          </div>
+      {main && !sweep && (
+        <p className="finding">
+          按「{label}」，{pl(main)} 在 <b>{scenarios.length}</b> 个场景里有 <b>{wins}</b> 个排第一
+          {others.length ? `；在${others.map((s) => `「${sl(s)}」排第 ${ranks.get(s)?.get(main) ?? '—'}`).join('、')}` : ''}。
+        </p>
+      )}
+      {!sweep && (
+        <section className="section">
+          <header><h2>名次矩阵</h2><span className="sub">每个场景内按「{label}」排名，1 为最好，颜色越醒目名次越靠前。悬停看均值与标准差。</span></header>
+          <Chart option={heat as never} className="chart" style={{ height: 84 + scenarios.length * 56 }} />
+        </section>
+      )}
+      <section className="section" ref={chartBox}>
+        <header><h2>{label}{sweep ? `：${sl(scenarios[0])} 的负载扫描` : '：各场景的均值与波动'}</h2></header>
+        <p className="sub">{sweep ? '横轴为负载系数，线尾标策略名。' : `点为 ${job.spec.seeds.length} 个种子的均值，横线为 ± 1 个标准差；每个小图里策略按表现从好到坏排列，蓝色圆点是本项目算法。`}</p>
+        <Chart option={dots as never} className="chart" style={{ height: sweep ? 420 : Math.ceil(scenarios.length / 3) * (80 + policies.length * 34) }} />
+      </section>
+      <section className="section">
+        <header><h2>结果表</h2><span className="sub">均值 ± 标准差（{job.spec.seeds.length} 个种子），每个场景内每列最优值高亮。</span></header>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="data">
+            <thead>
+              <tr><th>场景 / 策略</th>{sweep && <th>负载</th>}{METRICS.map(([k, l]) => <th key={k}>{l}</th>)}</tr>
+            </thead>
+            <tbody>
+              {table.map((r, i) => {
+                const same = table.filter((x) => x.scenario === r.scenario && x.load === r.load)
+                return (
+                  <tr key={i} className={isOurs(r.policy) ? 'ours' : ''}>
+                    <td>{sl(r.scenario)} / {pl(r.policy)}</td>
+                    {sweep && <td>{r.load ?? '—'}</td>}
+                    {METRICS.map(([k, , hi]) => {
+                      const v = val(r, k)
+                      const vs = same.map((x) => val(x, k).mean)
+                      const best = (hi ? Math.max : Math.min)(...vs)
+                      const max = Math.max(...vs.map(Math.abs), 1e-9)
+                      return <td key={k}><InlineBar text={<>{fmt(v.mean)}<span className="muted"> ± {fmt(v.std)}</span></>} frac={Math.abs(v.mean) / max} best={v.mean === best} color={policyColor(r.policy)} /></td>
+                    })}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
+      </section>
+      {job.files && (
+        <section className="section">
+          <header><h2>下载</h2><span className="sub">CSV 可以直接用 Excel 打开；figs/ 下是 matplotlib 生成的论文图。</span></header>
+          <ul className="files">
+            {job.files.map((f) => <li key={f}><a href={`/api/lab/jobs/${job.id}/file/${f}`}>{f}</a></li>)}
+          </ul>
+        </section>
       )}
     </>
   )
