@@ -1,10 +1,12 @@
 /**
- * 主舞台（PixiJS）：铁路调度台隐喻
- *   左：课题组"车站"（配额条：保底线 / 已占 / 借入）
- *   中：每组一条"股道"，排队任务像列车一样停靠，队头在右侧信号机处，等得越久越"热"
- *   右：机房，每台服务器一排机柜；格子按占用它的课题组着色（领地图），MIG/MPS 切分格子，
- *       NVLink 域用托架线标出，多卡任务用连接带串起来，跨节点画弧线
- * 动画：到达驶入股道 → 开工沿曲线驶入卡位 → 被抢占闪红退回股道 → 完成化作粒子回到车站
+ * 主舞台（PixiJS）：铁路信号楼隐喻
+ *   左：课题组"车站"（轨道式配额计：已占 / 借入斜纹 / 保底刻度）
+ *   中：每组一条双轨"股道"，排队任务像列车一样停靠，队头在右侧信号机处；
+ *       信号机：暗 = 空队，白 = 有排队，红 = 队头已等超过 2 小时（饥饿告警）
+ *   咽喉：各股道汇入一条干线，再分叉到机房各节点行
+ *   右：机房，每台服务器一排卡槽；按占用它的课题组着色，MIG/MPS 切分，NVLink 域用托架标出
+ * 动画：开工时任务沿真实轨道驶入卡位，身后亮起一段渐隐的"进路白光带"；被抢占闪红退回股道；
+ *       完成化作粒子回到车站。选中任务时，它的整条进路常亮。
  */
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js'
 
@@ -13,22 +15,28 @@ import { groupColor, type Palette } from '../theme'
 
 const W = 1600
 const H_MAX = 800
-const H_MIN = 560
-const PAD_T = 40
-const PAD_B = 12
-const ST_X = 24
-const LANE_X0 = 250
-const LANE_HEAD = 752
+const H_MIN = 540
+const PAD_B = 10
+const ST_X = 22
+const GAUGE_X = 58
+const GAUGE_W = 172
+const LANE_X0 = 262
+const LANE_HEAD = 700
+const SIGNAL_X = LANE_HEAD + 26
 const SLOT = 24
-const ROOM_X = 900
+const TRUNK_X = 816
+const TRUNK_W = 26
+const ROOM_X = 930
 const ROOM_R = 1588
-const LABEL_W = 128
+const LABEL_W = 104
+const STARVE_S = 2 * 3600
 
 type Pt = { x: number; y: number }
+type Rect = { x: number; y: number; w: number; h: number }
 
 interface Flight {
-  from: Pt
-  to: Pt
+  pts: Pt[]
+  cum: number[]
   color: number
   job: JobView
   t0: number
@@ -49,25 +57,30 @@ interface Particle {
 }
 
 export interface HoverInfo {
-  kind: 'job' | 'gpu'
+  kind: 'job' | 'gpu' | 'node' | 'group'
   jobId?: number
   gpuId?: string
+  node?: string
+  group?: string
   x: number
   y: number
 }
 
-const FONT = '"Source Han Sans SC", "Source Han Sans CN", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif'
+const FONT = '"Source Han Sans SC", "Source Han Sans CN", "思源黑体 CN", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif'
 const NUM_FONT = '"Barlow Condensed", ' + FONT
+const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export class Stage {
   app = new Application()
   private root = new Container()
   private staticG = new Graphics()
+  private routeG = new Graphics()
   private dyn = new Graphics()
   private fxG = new Graphics()
   private texts = new Container()
-  private laneTexts: Text[] = []
-  private stationTexts: Text[] = []
+  private countTexts: Text[] = []
+  private numTexts: Text[] = []
+  private satTexts: Text[] = []
   private ready = false
   private flights: Flight[] = []
   private particles: Particle[] = []
@@ -75,7 +88,9 @@ export class Stage {
   private nodeFlash = new Map<string, number>()
   private tokenPos = new Map<number, Pt>()
   private hitTokens: { id: number; x: number; y: number; r: number }[] = []
-  private cellRects = new Map<string, { x: number; y: number; w: number; h: number }>()
+  private cellRects = new Map<string, Rect>()
+  private nodeRows = new Map<string, { idx: number; y: number; label: Rect }>()
+  private stationRects: { id: string; r: Rect }[] = []
   private unsub: (() => void) | null = null
   private time = 0
   private H = H_MAX
@@ -98,8 +113,17 @@ export class Stage {
 
   async init(): Promise<void> {
     await this.app.init({ resizeTo: this.el, antialias: true, backgroundAlpha: 0, resolution: window.devicePixelRatio || 1, autoDensity: true })
+    // 先等窄体数字字体就绪，否则 Pixi 会用回退字体把文字栅格化
+    try {
+      await Promise.race([
+        Promise.all([document.fonts.load('600 20px "Barlow Condensed"'), document.fonts.load('700 20px "Barlow Condensed"')]),
+        new Promise((r) => setTimeout(r, 1500)),
+      ])
+    } catch {
+      /* 字体加载失败时用回退字体，不影响功能 */
+    }
     this.el.appendChild(this.app.canvas)
-    this.root.addChild(this.staticG, this.dyn, this.fxG, this.texts)
+    this.root.addChild(this.staticG, this.routeG, this.dyn, this.fxG, this.texts)
     this.app.stage.addChild(this.root)
     this.app.stage.eventMode = 'static'
     this.app.stage.hitArea = this.app.screen
@@ -132,14 +156,20 @@ export class Stage {
   }
 
   // ------------------------------------------------------------ 几何
+  private get padT() {
+    return this.compact ? 14 : 36
+  }
   private get nGroups() {
     return this.store.groups.length
   }
   private laneH() {
-    return (this.H - PAD_T - PAD_B) / this.nGroups
+    return (this.H - this.padT - PAD_B) / this.nGroups
   }
   private laneY(i: number) {
-    return PAD_T + (i + 0.5) * this.laneH()
+    return this.padT + (i + 0.5) * this.laneH()
+  }
+  private get midY() {
+    return this.padT + (this.H - this.padT - PAD_B) / 2
   }
   private groupIndex(gid: string) {
     return Math.max(0, this.store.groups.findIndex((g) => g.id === gid))
@@ -150,91 +180,131 @@ export class Stage {
   private rowGeom() {
     const nodes = this.nodes()
     const maxG = Math.max(...nodes.map((n) => n.gpus.length), 4)
-    const rowH = Math.min(140, (this.H - PAD_T - PAD_B) / Math.max(nodes.length, 1))
+    const rowH = Math.min(132, (this.H - this.padT - PAD_B) / Math.max(nodes.length, 1))
     const gap = 6
     const cellW = (ROOM_R - ROOM_X - LABEL_W - (maxG - 1) * gap) / maxG
-    const cellH = Math.max(28, rowH - 36)
-    return { nodes, rowH, gap, cellW, cellH }
+    const cellH = Math.max(24, rowH - 30)
+    const top = this.padT + (this.H - this.padT - PAD_B - rowH * nodes.length) / 2
+    return { nodes, rowH, gap, cellW, cellH, top }
   }
   private stationPt(gid: string): Pt {
-    return { x: ST_X + 18, y: this.laneY(this.groupIndex(gid)) }
+    return { x: ST_X + 14, y: this.laneY(this.groupIndex(gid)) }
   }
   private cellCenter(gid: string): Pt {
     const r = this.cellRects.get(gid)
-    return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : { x: ROOM_X, y: this.H / 2 }
+    return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : { x: ROOM_X, y: this.midY }
   }
 
-  // ------------------------------------------------------------ 静态层：股道、机柜框、文字
+  // ------------------------------------------------------------ 轨道路径（飞行动画与进路白光带共用）
+  private laneCurve(i: number): Pt[] {
+    const y = this.laneY(i)
+    return bezPts({ x: SIGNAL_X, y }, { x: SIGNAL_X + 60, y }, { x: TRUNK_X - 50, y: this.midY }, { x: TRUNK_X, y: this.midY }, 22)
+  }
+  private branchCurve(node: string): Pt[] {
+    const row = this.nodeRows.get(node)
+    const ry = row?.y ?? this.midY
+    const x0 = TRUNK_X + TRUNK_W
+    return bezPts({ x: x0, y: this.midY }, { x: x0 + 40, y: this.midY }, { x: ROOM_X - 44, y: ry }, { x: ROOM_X - 6, y: ry }, 18)
+  }
+  /** 从股道上的位置经信号机、咽喉、干线、分叉驶到某张卡 */
+  private routeTo(from: Pt, lane: number, gpu: string): Pt[] {
+    const node = this.store.gpus.get(gpu)?.node ?? ''
+    const c = this.cellCenter(gpu)
+    const ry = this.nodeRows.get(node)?.y ?? c.y
+    return [from, ...this.laneCurve(lane), ...this.branchCurve(node), { x: ROOM_X + LABEL_W - 8, y: ry }, c]
+  }
+
+  // ------------------------------------------------------------ 静态层：股道、咽喉、机柜、文字
   private buildStatic(): void {
     const p = this.pal
     const g = this.staticG
     g.clear()
     this.texts.removeChildren().forEach((c) => c.destroy())
-    this.laneTexts = []
-    this.stationTexts = []
+    this.countTexts = []
+    this.numTexts = []
+    this.satTexts = []
     this.cellRects.clear()
+    this.nodeRows.clear()
+    this.stationRects = []
+    const cm = this.compact
     const small = new TextStyle({ fontFamily: FONT, fontSize: 12, fill: p.ink2 })
-    const head = new TextStyle({ fontFamily: FONT, fontSize: 14, fill: p.ink2, fontWeight: '500' })
+    const region = new TextStyle({ fontFamily: FONT, fontSize: 12, fill: p.muted })
     const add = (t: Text) => {
       this.texts.addChild(t)
       return t
     }
-    if (!this.compact) {
-      add(new Text({ text: '课题组', style: head })).position.set(ST_X, 10)
-      add(new Text({ text: '排队股道（右侧为队头）', style: head })).position.set(LANE_X0, 10)
-      add(new Text({ text: '机房', style: head })).position.set(ROOM_X, 10)
+    if (!cm) {
+      add(new Text({ text: '课题组', style: region })).position.set(ST_X, 10)
+      add(new Text({ text: '排队股道', style: region })).position.set(LANE_X0, 10)
+      const head = add(new Text({ text: '队头', style: region }))
+      head.anchor.set(0.5, 0)
+      head.position.set(SIGNAL_X, 10)
+      add(new Text({ text: '机房', style: region })).position.set(ROOM_X, 10)
     }
-    // 股道
+
+    // 机房几何先算出来（咽喉分叉要用节点行的位置）
+    const { nodes, rowH, gap, cellW, cellH, top } = this.rowGeom()
+    nodes.forEach((n, ri) => {
+      const y0 = top + ri * rowH
+      this.nodeRows.set(n.name, { idx: ri, y: y0 + 4 + cellH / 2, label: { x: ROOM_X, y: y0, w: LABEL_W, h: rowH - 8 } })
+      n.gpus.forEach((gg, ci) => this.cellRects.set(gg.id, { x: ROOM_X + LABEL_W + ci * (cellW + gap), y: y0 + 4, w: cellW, h: cellH }))
+    })
+
+    // 股道：双轨 + 枕木 + 信号机柱
     this.store.groups.forEach((grp, i) => {
       const y = this.laneY(i)
       const c = groupColor(p, grp.id)
-      g.moveTo(LANE_X0 - 10, y).lineTo(LANE_HEAD + 12, y).stroke({ width: 2, color: p.rail })
-      for (let x = LANE_X0; x <= LANE_HEAD; x += SLOT) g.moveTo(x, y - 4).lineTo(x, y + 4).stroke({ width: 1, color: p.rail, alpha: 0.7 })
-      // 信号机
-      g.circle(LANE_HEAD + 22, y, 4).fill({ color: p.ink2 })
-      // 通往机房的咽喉曲线
-      g.moveTo(LANE_HEAD + 26, y).bezierCurveTo(LANE_HEAD + 90, y, ROOM_X - 70, this.H / 2, ROOM_X - 14, this.H / 2).stroke({ width: 1.5, color: p.rail, alpha: 0.8 })
-      // 车站标记
-      g.circle(ST_X + 18, y, 9).stroke({ width: 3, color: c })
-      const name = add(new Text({ text: grp.name, style: new TextStyle({ fontFamily: FONT, fontSize: this.compact ? 13 : 15, fill: p.ink, fontWeight: '600' }) }))
-      name.position.set(ST_X + 34, y - 24)
-      const st = add(new Text({ text: '', style: small }))
-      st.position.set(ST_X + 34, y + 14)
-      this.stationTexts.push(st)
-      const lt = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: 15, fill: p.ink2 }) }))
-      lt.position.set(LANE_X0 - 34, y - 26)
-      this.laneTexts.push(lt)
+      for (let x = LANE_X0; x <= LANE_HEAD; x += SLOT) g.rect(x - 1, y - 7, 2, 14).fill({ color: p.rail2 })
+      g.moveTo(LANE_X0 - 8, y - 3.5).lineTo(SIGNAL_X, y - 3.5).stroke({ width: 1, color: p.rail })
+      g.moveTo(LANE_X0 - 8, y + 3.5).lineTo(SIGNAL_X, y + 3.5).stroke({ width: 1, color: p.rail })
+      // 信号机：柱 + 灯座（灯本身每帧画）
+      g.moveTo(SIGNAL_X, y - 7).lineTo(SIGNAL_X, y - 19).stroke({ width: 2, color: p.rail })
+      g.circle(SIGNAL_X, y - 23, 6.5).fill({ color: p.panel2 }).stroke({ width: 1, color: p.rail })
+      // 咽喉：股道汇入干线
+      const pts = this.laneCurve(i)
+      polyline(g, pts).stroke({ width: 1.5, color: p.rail })
+      // 车站：组色环 + 组名
+      g.circle(ST_X + 14, y, cm ? 7 : 9).stroke({ width: 3, color: c })
+      const name = add(new Text({ text: grp.name, style: new TextStyle({ fontFamily: FONT, fontSize: cm ? 13 : 15, fill: p.ink, fontWeight: '700' }) }))
+      name.position.set(GAUGE_X, y - (cm ? 20 : 24))
+      const num = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 14 : 16, fill: p.ink2, fontWeight: '600' }) }))
+      num.anchor.set(1, 0)
+      num.position.set(GAUGE_X + GAUGE_W, y - (cm ? 19 : 22))
+      this.numTexts.push(num)
+      const sat = add(new Text({ text: '', style: new TextStyle({ fontFamily: FONT, fontSize: 12, fill: p.ink2 }) }))
+      sat.position.set(GAUGE_X, y + 8)
+      this.satTexts.push(sat)
+      const cnt = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 14 : 16, fill: p.ink, fontWeight: '600' }) }))
+      cnt.position.set(SIGNAL_X + 11, y - 32)
+      this.countTexts.push(cnt)
+      this.stationRects.push({ id: grp.id, r: { x: ST_X, y: y - 26, w: GAUGE_X + GAUGE_W - ST_X, h: 44 } })
     })
+    // 干线
+    g.moveTo(TRUNK_X, this.midY).lineTo(TRUNK_X + TRUNK_W, this.midY).stroke({ width: 3, color: p.rail })
+
     // 机柜
-    const { nodes, rowH, gap, cellW, cellH } = this.rowGeom()
     const models = this.store.cluster.models
     nodes.forEach((n, ri) => {
-      const y0 = PAD_T + ri * rowH + 6
-      g.roundRect(ROOM_X, y0 - 2, ROOM_R - ROOM_X, rowH - 8, 6).fill({ color: p.panel, alpha: 0.55 })
-      add(new Text({ text: n.name, style: new TextStyle({ fontFamily: NUM_FONT, fontSize: 20, fill: p.ink, fontWeight: '600' }) })).position.set(ROOM_X + 10, y0 + 2)
+      const y0 = top + ri * rowH
+      polyline(g, this.branchCurve(n.name)).stroke({ width: 1.5, color: p.rail })
+      g.roundRect(ROOM_X, y0, ROOM_R - ROOM_X, rowH - 8, 6).fill({ color: p.bg2 })
+      g.rect(ROOM_X, y0, 3, rowH - 8).fill({ color: p.rail })
+      add(new Text({ text: n.name, style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 17 : 21, fill: p.ink, fontWeight: '700' }) })).position.set(ROOM_X + 14, y0 + 4)
       const m = models[n.model]
-      const lines = [n.model, m ? `显存 ${m.mem}G，算力 ×${m.speed}` : '', `${m?.mig ? '可切 MIG，' : ''}${n.inter === 'ib' ? 'IB 互联' : '以太网'}`]
-      lines.forEach((ln, k) => {
-        if (ln && 28 + k * 17 < rowH - 22) add(new Text({ text: ln, style: small })).position.set(ROOM_X + 10, y0 + 28 + k * 17)
-      })
-      n.gpus.forEach((gg, ci) => {
-        const x = ROOM_X + LABEL_W + ci * (cellW + gap)
-        this.cellRects.set(gg.id, { x, y: y0 + 4, w: cellW, h: cellH })
-      })
-      // NVLink 域托架
+      if (rowH > 50) add(new Text({ text: m ? `${n.model}` : n.model, style: small })).position.set(ROOM_X + 14, y0 + (cm ? 24 : 30))
+      // NVLink 域托架（实线）；没有 NVLink 的节点用虚线表示走 PCIe
       const doms = new Map<string, number[]>()
       n.gpus.forEach((gg, ci) => gg.domain && doms.set(gg.domain, [...(doms.get(gg.domain) ?? []), ci]))
+      const yb = y0 + 4 + cellH + 9
+      const xa0 = ROOM_X + LABEL_W
       for (const idxs of doms.values()) {
-        const xa = ROOM_X + LABEL_W + Math.min(...idxs) * (cellW + gap)
-        const xb = ROOM_X + LABEL_W + Math.max(...idxs) * (cellW + gap) + cellW
-        const yb = y0 + 4 + cellH + 10
-        g.moveTo(xa, yb - 4).lineTo(xa, yb).lineTo(xb, yb).lineTo(xb, yb - 4).stroke({ width: 1.5, color: p.rail })
+        const xa = xa0 + Math.min(...idxs) * (cellW + gap)
+        const xb = xa0 + Math.max(...idxs) * (cellW + gap) + cellW
+        g.moveTo(xa, yb - 3).lineTo(xa, yb).lineTo(xb, yb).lineTo(xb, yb - 3).stroke({ width: 1.5, color: p.rail })
       }
       if (!doms.size) {
-        const xa = ROOM_X + LABEL_W
-        const xb = xa + n.gpus.length * (cellW + gap) - gap
-        const yb = y0 + 4 + cellH + 10
-        for (let x = xa; x < xb; x += 8) g.moveTo(x, yb).lineTo(Math.min(x + 3, xb), yb).stroke({ width: 1.5, color: p.rail })
+        const xb = xa0 + n.gpus.length * (cellW + gap) - gap
+        for (let x = xa0; x < xb; x += 8) g.moveTo(x, yb).lineTo(Math.min(x + 3, xb), yb).stroke({ width: 1.5, color: p.rail })
       }
     })
   }
@@ -253,8 +323,10 @@ export class Stage {
         break
       }
       case 'start': {
-        const from = this.tokenPos.get(e.job) ?? { x: LANE_HEAD, y: this.laneY(this.groupIndex(e.group)) }
-        for (const gid of e.gpus) this.flights.push({ from, to: this.cellCenter(gid), color: c, job: j!, t0: now, dur: 750, red: false, fade: true })
+        const lane = this.groupIndex(e.group)
+        const from = this.tokenPos.get(e.job) ?? { x: LANE_HEAD, y: this.laneY(lane) }
+        const dur = this.compact ? 700 : 950
+        e.gpus.forEach((gid, k) => this.flights.push(mkFlight(this.routeTo(from, lane, gid), c, j!, now + k * 40, dur, false, true)))
         this.tokenPos.delete(e.job)
         break
       }
@@ -262,8 +334,9 @@ export class Stage {
         for (const gid of e.gpus) this.nodeFlash.set('gpu:' + gid, now)
         break
       case 'requeue': {
-        const to = { x: LANE_X0 + 30, y: this.laneY(this.groupIndex(e.group)) }
-        for (const gid of e.gpus) this.flights.push({ from: this.cellCenter(gid), to, color: c, job: j!, t0: now, dur: 900, red: true, fade: false })
+        const lane = this.groupIndex(e.group)
+        const to = { x: LANE_X0 + 30, y: this.laneY(lane) }
+        for (const gid of e.gpus) this.flights.push(mkFlight(this.routeTo(to, lane, gid).reverse(), c, j!, now, 1000, true, false))
         this.tokenPos.set(e.job, to)
         break
       }
@@ -306,49 +379,71 @@ export class Stage {
     const s = this.store
     const g = this.dyn
     const fx = this.fxG
+    const rg = this.routeG
     g.clear()
     fx.clear()
+    rg.clear()
     const now = this.time
     const blink = 0.5 + 0.5 * Math.sin(now / 180)
+    const sel = this.selected != null ? s.jobs.get(this.selected) : undefined
 
-    // ---- 车站配额条
+    // ---- 选中任务的进路（常亮白光带）
+    if (sel) this.drawSelectedRoute(rg, sel)
+
+    // ---- 车站：轨道式配额计
     const status = s.groupStatus()
+    const maxQ = Math.max(8, ...status.map((x) => Math.max(x.entitled, x.held))) * 1.08
+    const k = GAUGE_W / maxQ
     status.forEach((gs, i) => {
       const y = this.laneY(i)
       const c = groupColor(p, gs.id)
-      const x0 = ST_X + 34
-      const bw = 170
-      const scale = bw / Math.max(8, Math.max(...status.map((x) => Math.max(x.entitled, x.held))) * 1.1)
-      g.rect(x0, y + 2, bw, 8).fill({ color: p.rail, alpha: 0.5 })
+      const gy = y + (this.compact ? -2 : 0)
+      g.roundRect(GAUGE_X, gy, GAUGE_W, 6, 3).fill({ color: p.rail2 })
       const heldIn = Math.min(gs.held, gs.entitled)
-      g.rect(x0, y + 2, heldIn * scale, 8).fill({ color: c })
-      if (gs.held > gs.entitled) {
-        const bx = x0 + gs.entitled * scale
-        const bwid = (gs.held - gs.entitled) * scale
-        g.rect(bx, y + 2, bwid, 8).fill({ color: c, alpha: 0.35 })
-        g.rect(bx, y + 2, bwid, 8).stroke({ width: 1, color: c })
+      if (heldIn > 0) g.roundRect(GAUGE_X, gy, Math.max(3, heldIn * k), 6, 3).fill({ color: c })
+      if (gs.held > gs.entitled + 1e-6) {
+        const bx = GAUGE_X + gs.entitled * k
+        const bw = (gs.held - gs.entitled) * k
+        g.rect(bx, gy, bw, 6).fill({ color: c, alpha: 0.25 })
+        for (let x = bx; x < bx + bw; x += 4) g.moveTo(x, gy + 6).lineTo(Math.min(x + 6, bx + bw), gy).stroke({ width: 1.2, color: c })
       }
-      g.moveTo(x0 + gs.entitled * scale, y - 2).lineTo(x0 + gs.entitled * scale, y + 14).stroke({ width: 2, color: p.ink })
-      const st = this.stationTexts[i]
-      if (st) st.text = `占 ${gs.held.toFixed(1)} 卡，保底 ${gs.entitled.toFixed(1)}，满足 ${(gs.satNow * 100).toFixed(0)}%`
+      const ex = GAUGE_X + gs.entitled * k
+      g.rect(ex - 1, gy - 4, 2, 14).fill({ color: p.ink })
+      const nt = this.numTexts[i]
+      if (nt) nt.text = `${fmt1(gs.held)} / ${fmt1(gs.entitled)}`
+      const st = this.satTexts[i]
+      if (st) {
+        const low = gs.satNow < 0.995
+        st.text = low ? `保底只拿到 ${(gs.satNow * 100).toFixed(0)}%` : gs.held > gs.entitled + 1e-6 ? `借入 ${fmt1(gs.held - gs.entitled)} 卡` : ''
+        st.style.fill = low && gs.satNow < 0.5 ? p.critical : p.ink2
+      }
       const pt = this.pulses.get(gs.id)
       if (pt != null && now - pt < 600) {
-        const k = (now - pt) / 600
-        fx.circle(ST_X + 18, y, 9 + k * 7).stroke({ width: 2, color: c, alpha: 1 - k })
+        const kk = (now - pt) / 600
+        fx.circle(ST_X + 14, y, 9 + kk * 8).stroke({ width: 2, color: c, alpha: 1 - kk })
       }
+      if (sel?.group === gs.id) g.circle(ST_X + 14, y, 14).stroke({ width: 2, color: p.route })
     })
 
-    // ---- 股道上的排队任务
+    // ---- 股道上的排队任务 + 信号机
     this.hitTokens = []
     const pend = s.pendingByGroup()
     const maxSlots = Math.floor((LANE_HEAD - LANE_X0) / SLOT)
     s.groups.forEach((grp, i) => {
       const list = pend.get(grp.id) ?? []
       const y = this.laneY(i)
-      const lt = this.laneTexts[i]
-      if (lt) lt.text = list.length > maxSlots ? `+${list.length - maxSlots}` : list.length ? String(list.length) : ''
-      list.slice(0, maxSlots).forEach((j, k) => {
-        const tx = LANE_HEAD - k * SLOT
+      const ct = this.countTexts[i]
+      if (ct) ct.text = list.length ? String(list.length) : ''
+      const headWait = list.length ? s.t - list[0].queueSince : 0
+      const lamp = !list.length ? p.rail : headWait > STARVE_S ? p.critical : p.route
+      g.circle(SIGNAL_X, y - 23, 4).fill({ color: lamp, alpha: list.length && headWait > STARVE_S ? 0.55 + 0.45 * blink : 1 })
+      if (list.length > maxSlots) {
+        const more = list.length - maxSlots
+        g.moveTo(LANE_X0 - 6, y).lineTo(LANE_X0 + 2, y - 5).lineTo(LANE_X0 + 2, y + 5).closePath().fill({ color: p.ink2 })
+        if (ct) ct.text = `${list.length}（${more} 个在站外）`
+      }
+      list.slice(0, maxSlots).forEach((j, kk) => {
+        const tx = LANE_HEAD - kk * SLOT
         let pos = this.tokenPos.get(j.id)
         if (!pos) {
           pos = { x: tx, y }
@@ -358,7 +453,7 @@ export class Stage {
         pos.x += (tx - pos.x) * a
         pos.y += (y - pos.y) * a
         this.drawToken(g, j, pos.x, pos.y, 1)
-        this.hitTokens.push({ id: j.id, x: pos.x, y: pos.y, r: 10 })
+        this.hitTokens.push({ id: j.id, x: pos.x, y: pos.y, r: 11 })
       })
     })
     for (const id of this.tokenPos.keys()) {
@@ -367,50 +462,62 @@ export class Stage {
     }
 
     // ---- 机房
-    const { nodes, cellH } = this.rowGeom()
-    for (const n of nodes) {
-      const nf = this.nodeFlash.get('node:' + n.name)
+    const { nodes, cellH, rowH, top } = this.rowGeom()
+    nodes.forEach((n, ri) => {
+      const down = n.gpus.every((gg) => s.gpus.get(gg.id)?.healthy === false)
       for (const gg of n.gpus) {
         const gv = s.gpus.get(gg.id)
         const r = this.cellRects.get(gg.id)
-        if (!gv || !r) continue
-        this.drawCell(g, fx, gv, r, blink, now)
+        if (gv && r) this.drawCell(g, fx, gv, r, blink, now)
       }
+      if (down) {
+        const y0 = top + ri * rowH
+        g.roundRect(ROOM_X, y0, ROOM_R - ROOM_X, rowH - 8, 6).fill({ color: p.bg, alpha: 0.55 })
+        g.rect(ROOM_X, y0, 3, rowH - 8).fill({ color: p.critical })
+      }
+      const nf = this.nodeFlash.get('node:' + n.name)
       if (nf != null && now - nf < 1500) {
         const r0 = this.cellRects.get(n.gpus[0].id)!
         const r1 = this.cellRects.get(n.gpus[n.gpus.length - 1].id)!
-        fx.rect(r0.x - 4, r0.y - 4, r1.x + r1.w - r0.x + 8, cellH + 8).stroke({ width: 3, color: p.critical, alpha: 1 - (now - nf) / 1500 })
+        fx.roundRect(r0.x - 4, r0.y - 4, r1.x + r1.w - r0.x + 8, cellH + 8, 5).stroke({ width: 3, color: p.critical, alpha: 1 - (now - nf) / 1500 })
       }
-    }
+    })
     // 多卡连接带（同节点直线，跨节点弧线）
     for (const j of s.activeJobs()) {
       if (j.gpus.length < 2) continue
       const c = groupColor(p, j.group)
-      const pts = j.gpus.map((id) => this.cellRects.get(id)).filter(Boolean) as { x: number; y: number; w: number; h: number }[]
-      for (let k = 1; k < pts.length; k++) {
-        const a = pts[k - 1]
-        const b = pts[k]
+      const pts = j.gpus.map((id) => this.cellRects.get(id)).filter(Boolean) as Rect[]
+      for (let kk = 1; kk < pts.length; kk++) {
+        const a = pts[kk - 1]
+        const b = pts[kk]
         if (Math.abs(a.y - b.y) < 1) {
           g.moveTo(a.x + a.w / 2, a.y + a.h + 4).lineTo(b.x + b.w / 2, b.y + b.h + 4).stroke({ width: 3, color: c })
         } else {
-          const ax = a.x + a.w / 2
-          const bx = b.x + b.w / 2
-          g.moveTo(ax, a.y + a.h / 2).bezierCurveTo(ax + 60, a.y + a.h / 2, bx + 60, b.y + b.h / 2, bx, b.y + b.h / 2).stroke({ width: 2, color: c, alpha: 0.8 })
+          const ax = a.x + a.w
+          const bx = b.x + b.w
+          g.moveTo(ax, a.y + a.h / 2).bezierCurveTo(ax + 50, a.y + a.h / 2, bx + 50, b.y + b.h / 2, bx, b.y + b.h / 2).stroke({ width: 2, color: c, alpha: 0.85 })
         }
       }
     }
 
-    // ---- 飞行中的任务
-    this.flights = this.flights.filter((f) => now - f.t0 < f.dur)
+    // ---- 飞行中的任务：沿真实轨道行驶，身后亮起渐隐的进路白光带
+    // 白光带只给最近开工的两个任务画：倍速高时同时有几十趟，全画出来就乱了
+    const calm = reduceMotion() || this.compact
+    this.flights = this.flights.filter((f) => now - f.t0 < f.dur + 500)
+    const lit = new Set(this.flights.filter((f) => !f.red).slice(-2))
     for (const f of this.flights) {
-      const k = Math.min(1, (now - f.t0) / f.dur)
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
-      const cp1 = { x: f.from.x + 120, y: f.from.y }
-      const cp2 = { x: f.to.x - 120, y: f.to.y }
-      const x = bez(f.from.x, cp1.x, cp2.x, f.to.x, e)
-      const y = bez(f.from.y, cp1.y, cp2.y, f.to.y, e)
-      if (f.red) fx.circle(x, y, 11).fill({ color: p.critical, alpha: 0.35 })
-      this.drawToken(fx, f.job, x, y, f.fade ? 1 - k * 0.6 : 1)
+      const raw = (now - f.t0) / f.dur
+      if (raw < 0) continue
+      const kk = Math.min(1, raw)
+      const e = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2
+      const pos = along(f, e)
+      if (!calm && lit.has(f)) {
+        const fade = raw <= 1 ? 0.85 : 0.85 * (1 - (now - f.t0 - f.dur) / 500)
+        if (fade > 0) partial(rg, f, raw <= 1 ? e : 1).stroke({ width: 3, color: p.route, alpha: fade, cap: 'round', join: 'round' })
+      }
+      if (raw > 1) continue
+      if (f.red) fx.circle(pos.x, pos.y, 12).fill({ color: p.critical, alpha: 0.35 })
+      this.drawToken(fx, f.job, pos.x, pos.y, f.fade ? 1 - kk * 0.5 : 1)
     }
 
     // ---- 完成粒子
@@ -427,61 +534,89 @@ export class Stage {
     }
   }
 
-  private drawCell(g: Graphics, fx: Graphics, gv: GpuView, r: { x: number; y: number; w: number; h: number }, blink: number, now: number): void {
+  /** 选中任务：排队中的从它在股道的位置亮到干线；在卡上的从车站一路亮到它占的每张卡 */
+  private drawSelectedRoute(rg: Graphics, j: JobView): void {
     const p = this.pal
-    const s = this.store
-    g.roundRect(r.x, r.y, r.w, r.h, 4).fill({ color: p.bg }).stroke({ width: 1, color: p.rail })
-    if (!gv.healthy) {
-      g.roundRect(r.x, r.y, r.w, r.h, 4).fill({ color: p.critical, alpha: 0.18 })
-      g.moveTo(r.x + 8, r.y + 8).lineTo(r.x + r.w - 8, r.y + r.h - 8).moveTo(r.x + r.w - 8, r.y + 8).lineTo(r.x + 8, r.y + r.h - 8).stroke({ width: 2, color: p.critical, alpha: 0.8 })
+    const lane = this.groupIndex(j.group)
+    const y = this.laneY(lane)
+    const style = { width: 3, color: p.route, alpha: 0.9, cap: 'round' as const, join: 'round' as const }
+    if (j.status === 'pending') {
+      const pos = this.tokenPos.get(j.id) ?? { x: LANE_HEAD, y }
+      polyline(rg, [pos, ...this.laneCurve(lane)]).stroke(style)
       return
     }
+    if (!j.gpus.length) return
+    const start = { x: LANE_X0, y }
+    polyline(rg, [start, ...this.laneCurve(lane)]).stroke(style)
+    rg.moveTo(TRUNK_X, this.midY).lineTo(TRUNK_X + TRUNK_W, this.midY).stroke(style)
+    const seen = new Set<string>()
+    for (const gid of j.gpus) {
+      const node = this.store.gpus.get(gid)?.node
+      if (!node || seen.has(node)) continue
+      seen.add(node)
+      polyline(rg, this.branchCurve(node)).stroke(style)
+    }
+  }
+
+  private drawCell(g: Graphics, fx: Graphics, gv: GpuView, r: Rect, blink: number, now: number): void {
+    const p = this.pal
+    const s = this.store
+    if (!gv.healthy) {
+      g.roundRect(r.x, r.y, r.w, r.h, 3).fill({ color: p.critical, alpha: 0.12 }).stroke({ width: 1, color: p.critical, alpha: 0.6 })
+      g.moveTo(r.x + 8, r.y + r.h - 8).lineTo(r.x + r.w - 8, r.y + 8).stroke({ width: 2, color: p.critical, alpha: 0.8 })
+      return
+    }
+    const ih = r.h - 7
+    g.roundRect(r.x, r.y, r.w, ih, 3).fill({ color: p.bg }).stroke({ width: 1, color: p.rail })
     const total = gv.allocs.reduce((a, b) => a + (b.mode === 'exclusive' ? 1 : b.share), 0)
     const norm = Math.max(1, total)
-    let x = r.x + 2
-    const iw = r.w - 4
-    const ih = r.h - 10
+    let x = r.x
+    const n = gv.allocs.length
     for (const a of gv.allocs) {
       const j = s.jobs.get(a.job)
       const frac = (a.mode === 'exclusive' ? 1 : a.share) / norm
-      const w = iw * frac - (gv.allocs.length > 1 ? 2 : 0)
+      const w = r.w * frac - (n > 1 ? 2 : 0)
       const c = groupColor(p, a.group)
       const st = j?.status ?? 'running'
       const borrowed = j ? !j.guaranteed : false
-      const alpha = st === 'starting' ? 0.45 : borrowed ? 0.5 : 0.92
-      g.rect(x, r.y + 2, w, ih).fill({ color: c, alpha })
-      if (borrowed) g.rect(x + 1, r.y + 3, w - 2, ih - 2).stroke({ width: 2, color: c })
+      if (borrowed) {
+        g.roundRect(x, r.y, w, ih, 3).fill({ color: c, alpha: 0.42 })
+        g.roundRect(x + 1, r.y + 1, w - 2, ih - 2, 2.5).stroke({ width: 2, color: c })
+      } else {
+        g.roundRect(x, r.y, w, ih, 3).fill({ color: c, alpha: st === 'starting' ? 0.5 : 1 })
+      }
       if (st === 'starting') {
-        for (let k = -ih; k < w; k += 9) {
-          const xa = x + Math.max(0, k)
-          const ya = r.y + 2 + Math.max(0, -k)
-          const len = Math.min(w - Math.max(0, k), ih - Math.max(0, -k))
-          g.moveTo(xa, ya + len).lineTo(xa + len, ya).stroke({ width: 1.5, color: p.bg, alpha: 0.5 })
+        for (let kk = -ih; kk < w; kk += 8) {
+          const xa = x + Math.max(0, kk)
+          const ya = r.y + Math.max(0, -kk)
+          const len = Math.min(w - Math.max(0, kk), ih - Math.max(0, -kk))
+          if (len > 0) g.moveTo(xa, ya + len).lineTo(xa + len, ya).stroke({ width: 1.5, color: p.bg, alpha: 0.55 })
         }
       }
-      if (st === 'ckpt') fx.rect(x, r.y + 2, w, 4).fill({ color: 0xffffff, alpha: 0.4 + 0.6 * blink })
-      if (st === 'preempting') fx.rect(x, r.y + 2, w, ih).stroke({ width: 3, color: p.critical, alpha: 0.4 + 0.6 * blink })
-      if (j && this.selected === j.id) fx.rect(x - 1, r.y + 1, w + 2, ih + 2).stroke({ width: 2.5, color: p.ink })
-      if (a.mode !== 'exclusive' && w > 18) g.rect(x + w - 6, r.y + 4, 4, 4).fill({ color: p.bg, alpha: 0.8 })
+      if (st === 'ckpt') fx.roundRect(x + 2, r.y + 2, w - 4, 4, 2).fill({ color: p.route, alpha: 0.35 + 0.65 * blink })
+      if (st === 'preempting') fx.roundRect(x, r.y, w, ih, 3).stroke({ width: 3, color: p.critical, alpha: 0.4 + 0.6 * blink })
+      if (j && this.selected === j.id) fx.roundRect(x - 2, r.y - 2, w + 4, ih + 4, 4).stroke({ width: 2.5, color: p.route })
+      if (a.mode !== 'exclusive' && w > 18) g.circle(x + w - 6, r.y + 6, 2).fill({ color: p.bg, alpha: 0.85 })
       x += w + 2
     }
     // 显存条
     const model = this.store.cluster.models[gv.model]
     const used = gv.allocs.reduce((acc, a) => acc + (s.jobs.get(a.job)?.mem ?? 0), 0)
     if (model) {
-      g.rect(r.x + 2, r.y + r.h - 6, r.w - 4, 3).fill({ color: p.rail, alpha: 0.6 })
-      g.rect(r.x + 2, r.y + r.h - 6, (r.w - 4) * Math.min(1, used / model.mem), 3).fill({ color: p.ink2 })
+      g.roundRect(r.x, r.y + r.h - 4, r.w, 3, 1.5).fill({ color: p.rail2 })
+      if (used > 0) g.roundRect(r.x, r.y + r.h - 4, r.w * Math.min(1, used / model.mem), 3, 1.5).fill({ color: p.ink2 })
     }
     if (gv.reservedFor != null) {
-      const k = 8
+      const kk = 8
       const c = p.warning
-      fx.moveTo(r.x, r.y + k).lineTo(r.x, r.y).lineTo(r.x + k, r.y).stroke({ width: 2.5, color: c })
-      fx.moveTo(r.x + r.w - k, r.y).lineTo(r.x + r.w, r.y).lineTo(r.x + r.w, r.y + k).stroke({ width: 2.5, color: c })
-      fx.moveTo(r.x, r.y + r.h - k).lineTo(r.x, r.y + r.h).lineTo(r.x + k, r.y + r.h).stroke({ width: 2.5, color: c })
-      fx.moveTo(r.x + r.w - k, r.y + r.h).lineTo(r.x + r.w, r.y + r.h).lineTo(r.x + r.w, r.y + r.h - k).stroke({ width: 2.5, color: c })
+      const b = r.y + ih
+      fx.moveTo(r.x, r.y + kk).lineTo(r.x, r.y).lineTo(r.x + kk, r.y).stroke({ width: 2.5, color: c })
+      fx.moveTo(r.x + r.w - kk, r.y).lineTo(r.x + r.w, r.y).lineTo(r.x + r.w, r.y + kk).stroke({ width: 2.5, color: c })
+      fx.moveTo(r.x, b - kk).lineTo(r.x, b).lineTo(r.x + kk, b).stroke({ width: 2.5, color: c })
+      fx.moveTo(r.x + r.w - kk, b).lineTo(r.x + r.w, b).lineTo(r.x + r.w, b - kk).stroke({ width: 2.5, color: c })
     }
     const pf = this.nodeFlash.get('gpu:' + gv.id)
-    if (pf != null && now - pf < 900) fx.roundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 5).stroke({ width: 3, color: p.critical, alpha: 1 - (now - pf) / 900 })
+    if (pf != null && now - pf < 900) fx.roundRect(r.x - 3, r.y - 3, r.w + 6, ih + 6, 5).stroke({ width: 3, color: p.critical, alpha: 1 - (now - pf) / 900 })
   }
 
   private drawToken(g: Graphics, j: JobView, x: number, y: number, alpha: number): void {
@@ -489,10 +624,10 @@ export class Stage {
     const c = groupColor(p, j.group)
     const r = 4.5 + Math.log2(j.gpuCount + 1) * 1.6
     const wait = Math.max(0, this.store.t - j.queueSince)
-    // 等待越久外圈越亮（老化 / 饿死的直观提示）
+    // 等待越久外晕越"热"（老化 / 饿死的直观提示）
     if (j.status === 'pending' && wait > 1800) {
       const heat = Math.min(1, wait / (8 * 3600))
-      g.circle(x, y, r + 4 + heat * 4).fill({ color: c, alpha: 0.12 + heat * 0.25 })
+      g.circle(x, y, r + 4 + heat * 5).fill({ color: c, alpha: 0.1 + heat * 0.28 })
     }
     switch (j.type) {
       case 'debug':
@@ -516,7 +651,7 @@ export class Stage {
       default:
         g.roundRect(x - r, y - r, 2 * r, 2 * r, 2).fill({ color: c, alpha })
     }
-    if (this.selected === j.id) g.circle(x, y, r + 7).stroke({ width: 2, color: p.ink })
+    if (this.selected === j.id) g.circle(x, y, r + 7).stroke({ width: 2.5, color: p.route })
   }
 
   // ------------------------------------------------------------ 交互
@@ -528,8 +663,9 @@ export class Stage {
   private pick(gx: number, gy: number): HoverInfo | null {
     const { x, y } = this.toLocal(gx, gy)
     for (const t of this.hitTokens) if ((t.x - x) ** 2 + (t.y - y) ** 2 <= t.r * t.r) return { kind: 'job', jobId: t.id, x: gx, y: gy }
+    const inR = (r: Rect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
     for (const [id, r] of this.cellRects)
-      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      if (inR(r)) {
         const gv = this.store.gpus.get(id)
         let jobId: number | undefined
         if (gv && gv.allocs.length) {
@@ -538,11 +674,15 @@ export class Stage {
         }
         return { kind: 'gpu', gpuId: id, jobId, x: gx, y: gy }
       }
+    for (const [name, row] of this.nodeRows) if (inR(row.label)) return { kind: 'node', node: name, x: gx, y: gy }
+    for (const st of this.stationRects) if (inR(st.r)) return { kind: 'group', group: st.id, x: gx, y: gy }
     return null
   }
 
   private hover(gx: number, gy: number): void {
-    this.onHover(this.pick(gx, gy))
+    const h = this.pick(gx, gy)
+    this.el.style.cursor = h?.jobId != null ? 'pointer' : ''
+    this.onHover(h)
   }
 
   private tap(gx: number, gy: number): void {
@@ -552,7 +692,57 @@ export class Stage {
   }
 }
 
-function bez(a: number, b: number, c: number, d: number, t: number): number {
-  const u = 1 - t
-  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d
+// ------------------------------------------------------------ 路径工具
+function bezPts(a: Pt, b: Pt, c: Pt, d: Pt, n: number): Pt[] {
+  const out: Pt[] = []
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const u = 1 - t
+    out.push({
+      x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x,
+      y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y,
+    })
+  }
+  return out
 }
+
+function polyline(g: Graphics, pts: Pt[]): Graphics {
+  g.moveTo(pts[0].x, pts[0].y)
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y)
+  return g
+}
+
+function mkFlight(pts: Pt[], color: number, job: JobView, t0: number, dur: number, red: boolean, fade: boolean): Flight {
+  const cum = [0]
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y))
+  return { pts, cum, color, job, t0, dur, red, fade }
+}
+
+/** 按弧长取路径上 e∈[0,1] 处的点 */
+function along(f: Flight, e: number): Pt {
+  const L = f.cum[f.cum.length - 1] * e
+  let i = 1
+  while (i < f.cum.length - 1 && f.cum[i] < L) i++
+  const seg = Math.max(1e-9, f.cum[i] - f.cum[i - 1])
+  const k = Math.max(0, Math.min(1, (L - f.cum[i - 1]) / seg))
+  const a = f.pts[i - 1]
+  const b = f.pts[i]
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }
+}
+
+/** 画出路径从起点到 e 处的部分 */
+function partial(g: Graphics, f: Flight, e: number): Graphics {
+  const L = f.cum[f.cum.length - 1] * e
+  g.moveTo(f.pts[0].x, f.pts[0].y)
+  for (let i = 1; i < f.pts.length; i++) {
+    if (f.cum[i] >= L) {
+      const p = along(f, e)
+      g.lineTo(p.x, p.y)
+      break
+    }
+    g.lineTo(f.pts[i].x, f.pts[i].y)
+  }
+  return g
+}
+
+const fmt1 = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1))
