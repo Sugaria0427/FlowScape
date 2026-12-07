@@ -78,8 +78,9 @@ function FairCharts({ data, meta, scenario }: { data: Replay[]; meta: Meta; scen
     const hc = data.find((r) => isOurs(r.policy))
     const others = data.filter((r) => !isOurs(r.policy))
     // 右侧注记：HCFS 与同一行里最好的基线之差
+    // 窄屏上右侧注记会把绘图区挤没，差距改在汇总表里看
     const delta = (key: string, higher: boolean, fmt: (d: number) => string) =>
-      hc && others.length
+      hc && others.length && window.innerWidth > 720
         ? groups.map((g) => {
             const h = Number(hc.summary.groups[g.id]?.[key])
             const vs = others.map((r) => Number(r.summary.groups[g.id]?.[key])).filter(isFinite)
