@@ -2,11 +2,10 @@
 import { useMemo, useState } from 'react'
 
 import { useApp, useMeta, useReplays } from '../app-state'
-import { Chart, baseOption, cssVar, dotPlotOption, groupCss, isOurs, policyColor, shortLabel } from '../charts'
+import { Chart, baseOption, bucketMean, cssVar, dotPlotOption, groupCss, isOurs, policyColor, shortLabel, timeAxis } from '../charts'
 import { Chip } from '../components/viz/Chip'
 import { InlineBar } from '../components/viz/InlineBar'
 import type { Meta, Replay } from '../types'
-import { clock } from '../theme'
 
 const POLICY_CHOICES = ['hcfs', 'stride', 'drf', 'fairshare', 'mlfq', 'fcfs_easy', 'sjf', 'edf']
 
@@ -105,21 +104,22 @@ function FairCharts({ data, meta, scenario }: { data: Replay[]; meta: Meta; scen
       grid: { left: 34, right: 10, top: 10, bottom: 24 },
       legend: { show: false },
       tooltip: { ...(base.tooltip as object), valueFormatter: (v: unknown) => (typeof v === 'number' ? v.toFixed(1) + ' 卡' : String(v)) },
-      xAxis: { ...(base.xAxis as object), type: 'value', min: 0, max: (r.summary.duration_h as number) * 3600, interval: 12 * 3600, axisLabel: { color: ink2, fontFamily: cssVar('--num'), formatter: (v: number) => `${Math.round(v / 3600)}h` } },
+      xAxis: { ...(base.xAxis as object), ...timeAxis(0, (r.summary.duration_h as number) * 3600, 4) },
       yAxis: { ...(base.yAxis as object), type: 'value', max: total, interval: total / 2 },
       animation: false,
       series: groups.map((g) => ({
-        name: g.name, type: 'line', stack: 'h', showSymbol: false, step: 'end', lineStyle: { width: 0 },
+        name: g.name, type: 'line', stack: 'h', showSymbol: false, lineStyle: { width: 0 },
         areaStyle: { color: groupCss(g.id), opacity: 0.9 }, itemStyle: { color: groupCss(g.id) },
-        data: r.timeseries.map((s) => [s.t, s.groups[g.id]?.held ?? 0]),
+        // 30 分钟均值：小图只看谁占了大头，逐事件阶梯在这个尺寸下只剩噪声
+        data: bucketMean(r.timeseries, 1800, (s) => s.groups[g.id]?.held ?? 0),
       })),
     }))
     const race = hc && {
       ...base,
-      grid: { left: 48, right: 20, top: 44, bottom: 28 },
-      legend: { ...(base.legend as object), data: groups.map((g) => g.name) },
-      xAxis: { ...(base.xAxis as object), type: 'value', max: (hc.summary.duration_h as number) * 3600, interval: 12 * 3600, axisLabel: { color: ink2, fontFamily: cssVar('--num'), formatter: (v: number) => `${clock(v).day}天 ${clock(v).hhmm}` } },
-      yAxis: { ...(base.yAxis as object), type: 'value', name: '领先最落后组（集群·时）', nameLocation: 'end', nameGap: 10 },
+      grid: { left: 48, right: 20, top: 52, bottom: 28 },
+      legend: { ...(base.legend as object), data: groups.map((g) => g.name), left: 'auto', right: 0 },
+      xAxis: { ...(base.xAxis as object), ...timeAxis(0, (hc.summary.duration_h as number) * 3600, 8) },
+      yAxis: { ...(base.yAxis as object), type: 'value', min: (v: { min: number }) => Math.min(0, Math.floor(v.min / 10) * 10), name: '领先最落后组（集群·时）', nameLocation: 'end', nameGap: 16, nameTextStyle: { color: ink2, fontSize: 12, align: 'left', padding: [0, 0, 0, -40] } },
       series: groups.map((g) => ({
         name: g.name, type: 'line', showSymbol: false, lineStyle: { width: 2, color: groupCss(g.id) }, itemStyle: { color: groupCss(g.id) },
         data: hc.timeseries.filter((s) => s.policy_state?.vruntime_lead_h).map((s) => [s.t, s.policy_state!.vruntime_lead_h![g.id] ?? 0]),

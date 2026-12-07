@@ -39,6 +39,7 @@ export function ClusterPage() {
       },
       series: [cellSeries(data)],
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c, theme])
 
   if (error) return <GatewayDown error={error} />

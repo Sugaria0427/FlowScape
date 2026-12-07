@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 
 import { useApp } from '../app-state'
-import { Chart, baseOption, cssVar, groupCss } from '../charts'
+import { Chart, baseOption, bucketMean, cssVar, groupCss, timeAxis } from '../charts'
 import type { ClusterStore } from '../store'
 import { clock } from '../theme'
 import { GpuStrip } from './viz/GpuStrip'
@@ -115,18 +115,20 @@ export function MiniCharts({ store, version }: { store: ClusterStore; version: n
     const ink2 = cssVar('--ink-2')
     const x0 = ts[0]?.t
     const x1 = ts[ts.length - 1]?.t
+    const ta = timeAxis(x0 ?? 0, x1 ?? 0, 5)
     const xa = (i: number, show: boolean) => ({
-      ...(base.xAxis as object), type: 'value', gridIndex: i, min: x0, max: x1,
-      axisLabel: { show, color: ink2, fontFamily: cssVar('--num'), formatter: (v: number) => clock(v).hhmm },
+      ...(base.xAxis as object), ...ta, gridIndex: i, axisLabel: { ...(ta.axisLabel as object), show },
     })
     const ya = (i: number, name: string, max?: number) => ({
-      ...(base.yAxis as object), type: 'value', gridIndex: i, name, max, splitNumber: 2,
+      ...(base.yAxis as object), type: 'value', gridIndex: i, name, max, splitNumber: 2, minInterval: 1,
       nameLocation: 'middle', nameRotate: 90, nameGap: 28, nameTextStyle: { color: ink2, fontSize: 11 },
     })
+    // 占卡按 10 分钟取均值：逐事件的阶梯太碎，堆叠后看不出谁在涨谁在跌
+    const held = (gid: string) => bucketMean(ts, 600, (s) => s.groups[gid]?.held ?? 0)
     const total = store.gpus.size
     return {
       ...base,
-      grid: [{ left: 48, right: 14, top: 26, height: '44%' }, { left: 48, right: 14, bottom: 22, height: '18%' }],
+      grid: [{ left: 48, right: 14, top: 26, height: '40%' }, { left: 48, right: 14, bottom: 24, height: '26%' }],
       legend: { ...(base.legend as object), data: store.groups.map((g) => g.name), left: 'auto', right: 8, top: 0, itemGap: 10, itemWidth: 8, itemHeight: 8, textStyle: { color: ink2, fontSize: 11 } },
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       tooltip: {
@@ -143,13 +145,13 @@ export function MiniCharts({ store, version }: { store: ClusterStore; version: n
       animation: false,
       series: [
         ...store.groups.map((g, i) => ({
-          name: g.name, type: 'line', stack: 'held', xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, step: 'end',
+          name: g.name, type: 'line', stack: 'held', xAxisIndex: 0, yAxisIndex: 0, showSymbol: false,
           lineStyle: { width: 0 }, areaStyle: { color: groupCss(g.id), opacity: 0.85 }, itemStyle: { color: groupCss(g.id) },
-          data: ts.map((s) => [s.t, s.groups[g.id]?.held ?? 0]),
+          data: held(g.id),
           ...(i === 0 ? { markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: ink2, type: 'dashed', width: 1 }, data: [{ yAxis: total }] } } : {}),
         })),
         {
-          name: '排队任务', type: 'line', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false,
+          name: '排队任务', type: 'line', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, step: 'end',
           lineStyle: { width: 2, color: cssVar('--ink-2') }, itemStyle: { color: cssVar('--ink-2') },
           areaStyle: { color: cssVar('--ink'), opacity: 0.06 },
           data: ts.map((s) => [s.t, s.queue]),

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { fetchReplay, useApp, useMeta, useTick } from '../app-state'
-import { Chart, baseOption, cssVar } from '../charts'
+import { Chart, baseOption, cssVar, timeAxis } from '../charts'
 import { Drawer } from '../components/Drawer'
 import { Launch } from '../components/Launch'
 import { Clock } from '../components/Panels'
@@ -12,7 +12,6 @@ import { TugRow, winner } from '../components/viz/TugRow'
 import { useLiveFeed } from '../live'
 import { StageView } from '../stage/StageView'
 import { ClusterStore, ReplayPlayer } from '../store'
-import { clock } from '../theme'
 import type { Replay } from '../types'
 import { GatewayDown } from './Live'
 
@@ -223,8 +222,9 @@ function QueueRace({ a, b, tick }: { a: Side; b: Side; tick: number }) {
       grid: { left: 30, right: 12, top: 30, bottom: 22 },
       legend: { ...(base.legend as object), data: [a.label, b.label], icon: 'path://M0,4h24v2H0z', itemWidth: 22, itemHeight: 4, formatter: (n: string) => (n === b.label && n !== a.label ? `${n}（虚线）` : n) },
       tooltip: { ...(base.tooltip as object), valueFormatter: (v: unknown) => String(v) },
-      xAxis: { ...(base.xAxis as object), type: 'value', min: 0, max: Math.max(a.player?.tEnd ?? 0, a.store.t), interval: 86400, axisLabel: { color: ink2, showMaxLabel: false, formatter: (v: number) => `第 ${clock(v).day} 天` } },
-      yAxis: { ...(base.yAxis as object), type: 'value', splitNumber: 3 },
+      // x 轴跟着播放进度伸长（至少 6 小时），不预先铺满全程，免得前几个小时的曲线挤在最左边
+      xAxis: { ...(base.xAxis as object), ...timeAxis(0, Math.max(a.store.t, b.store.t, 6 * 3600), 4) },
+      yAxis: { ...(base.yAxis as object), type: 'value', splitNumber: 3, minInterval: 1 },
       animation: false,
       series: [line(a, ink, false), line(b, ink2, true)],
     }

@@ -3,7 +3,7 @@ import type * as echarts from 'echarts'
 import { useCallback, useMemo, useState } from 'react'
 
 import { useApp, useMeta, useReplays } from '../app-state'
-import { Chart, baseOption, cssVar, groupCss } from '../charts'
+import { Chart, baseOption, cssVar, groupCss, timeAxis } from '../charts'
 import { GROUP_ORDER, STATUS_LABEL, TYPE_LABEL, clock, dur } from '../theme'
 import type { Explain, Replay } from '../types'
 
@@ -129,7 +129,7 @@ function ganttOption(rows: string[], items: (number | string)[][], groupOf: Map<
         return `#${d[3]} ${PHASE_LABEL[PHASES[Number(d[4])]]}<br/>${clock(Number(d[1])).hhmm} → ${clock(Number(d[2])).hhmm}（${dur(Number(d[2]) - Number(d[1]))}）`
       },
     },
-    xAxis: { type: 'value', min: 0, max: xmax, axisLabel: { color: ink2, formatter: (v: number) => `${Math.floor(v / 86400) + 1}天${clock(v).hhmm}` }, splitLine: { lineStyle: { color: cssVar('--rail'), opacity: 0.4 } } },
+    xAxis: { ...timeAxis(0, xmax, 8), splitLine: { show: true, lineStyle: { color: cssVar('--rail'), opacity: 0.4 } } },
     yAxis: {
       type: 'category', data: rows, inverse: true, axisTick: { show: false }, axisLine: { lineStyle: { color: cssVar('--rail') } },
       axisLabel: rowGroups
@@ -190,6 +190,9 @@ function useClick(onPick: (id: number) => void) {
   }, [onPick])
 }
 
+/** 甘特图 x 轴全程，用于缩放后重选刻度间隔 */
+const zoomRange = (o: object): [number, number] => [0, (o as { xAxis: { max: number } }).xAxis.max]
+
 function GpuGantt({ r, onPick, picked }: { r: Replay; onPick: (id: number) => void; picked: number | null }) {
   const { theme } = useApp() // 主题变化时按新的 CSS 变量重算配色
   const opt = useMemo(() => {
@@ -209,10 +212,11 @@ function GpuGantt({ r, onPick, picked }: { r: Replay; onPick: (id: number) => vo
       if ((e.ev === 'requeue' || e.ev === 'timeout') && Array.isArray(e.gpus))
         for (const g of e.gpus as string[]) if (rowIdx.has(g)) marks.push([e.t, rowIdx.get(g)!, e.ev === 'requeue' ? `#${e.job} 重新排队` : `#${e.job} 超时`, e.ev])
     return ganttOption(rows, items, groupOf, marks, xmax, picked)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r, picked, theme])
   // 按卡视图的散点标记用 [t, 行] 编码，与 custom series 的 [行, 起, 止] 不同，这里改写 encode
   const fixed = useMemo(() => ({ ...opt, series: [(opt.series as object[])[0], { ...(opt.series as object[])[1], encode: { x: 0, y: 1 } }] }), [opt])
-  return <Chart option={fixed as echarts.EChartsOption} onClick={useClick(onPick)} />
+  return <Chart option={fixed as echarts.EChartsOption} onClick={useClick(onPick)} timeZoom={zoomRange(fixed)} />
 }
 
 function JobGantt({ r, filter, onPick, picked }: { r: Replay; filter: Filter; onPick: (id: number) => void; picked: number | null }) {
@@ -244,12 +248,13 @@ function JobGantt({ r, filter, onPick, picked }: { r: Replay; filter: Filter; on
       if ((e.ev === 'requeue' || e.ev === 'timeout') && rowOf.has(e.job as number)) marks.push([e.t, rowOf.get(e.job as number)!, e.ev === 'requeue' ? `重新排队${e.reason === 'node_down' ? '（节点故障）' : ''}` : '超时被杀', e.ev])
     const o = ganttOption(rows, items, groupOf, marks, xmax, picked, jobs.map((j) => j.group))
     return { ...o, series: [(o.series as object[])[0], { ...(o.series as object[])[1], encode: { x: 0, y: 1 } }] }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r, filter, picked, theme])
   const count = useMemo(() => r.jobs.filter((j) => j.preempts > 0 || j.migrations > 0).length, [r])
   return (
     <>
       {filter === 'moved' && count === 0 && <p className="muted" style={{ margin: 8 }}>这个策略在这个场景下没有抢占或迁移，换成"全部"看看。</p>}
-      <Chart option={opt as echarts.EChartsOption} onClick={useClick(onPick)} />
+      <Chart option={opt as echarts.EChartsOption} onClick={useClick(onPick)} timeZoom={zoomRange(opt)} />
     </>
   )
 }
