@@ -12,7 +12,7 @@ import { useEffect, useRef } from 'react'
 echarts.use([BarChart, LineChart, CustomChart, ScatterChart, HeatmapChart, GridComponent, TooltipComponent, LegendComponent,
   TitleComponent, DataZoomComponent, VisualMapComponent, MarkLineComponent, CanvasRenderer])
 
-import { GROUP_ORDER } from './theme'
+import { GROUP_ORDER, clock } from './theme'
 
 export function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -70,7 +70,8 @@ export function dotPlotOption(opts: {
   })
   return {
     ...base,
-    grid: { left: 118, right: notes ? 118 : 24, top: 34, bottom: 34 },
+    // 右侧注记与绘图区之间留出一个点的宽度：落在轴端（如 100%）的点不会压住注记文字
+    grid: { left: 118, right: notes ? 150 : 24, top: 34, bottom: 34 },
     legend: { ...(base.legend as object), data: series.map((s) => ({ name: s.name, icon: policySymbol(s.policy) })) },
     tooltip: { ...(base.tooltip as object), trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: rail, opacity: 0.25 } }, valueFormatter: (v: unknown) => (typeof v === 'number' ? x.fmt(v) : String(v)) },
     xAxis: {
@@ -86,7 +87,7 @@ export function dotPlotOption(opts: {
       },
       ...(notes ? [{
         type: 'category' as const, inverse: true, position: 'right' as const, data: notes, axisLine: { show: false }, axisTick: { show: false },
-        axisLabel: { color: ink2, fontSize: 12 },
+        axisLabel: { color: ink2, fontSize: 12, margin: 20 },
       }] : []),
     ],
     series: [
@@ -107,6 +108,60 @@ export function dotPlotOption(opts: {
       })),
     ],
   } as EC.EChartsOption
+}
+
+/** 仿真时间轴的刻度间隔只取整点档位，避免出现 "13:53" 这种不整的刻度 */
+const TIME_STEPS = [600, 1800, 3600, 2 * 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400]
+export function timeStep(span: number, ticks = 6): number {
+  return TIME_STEPS.find((s) => span / s <= ticks) ?? TIME_STEPS[TIME_STEPS.length - 1]
+}
+
+/** 刻度文字：午夜写 "第 N 天"，其余写 HH:MM */
+export function timeLabel(v: number): string {
+  const c = clock(v)
+  return c.hhmm === '00:00' ? `第 ${c.day} 天` : c.hhmm
+}
+
+/** [min, max] 内落在整点档位上的刻度值 */
+export function timeTicks(min: number, max: number, ticks = 6): number[] {
+  const step = timeStep(max - min, ticks)
+  const out: number[] = []
+  for (let v = Math.ceil(min / step) * step; v <= max; v += step) out.push(v)
+  return out
+}
+
+/**
+ * 全站统一的仿真时间 x 轴。刻度用 customValues 自己给：value 轴指定 interval 时刻度从可视区起点数起，
+ * 滚动窗口或缩放后就会落在 "01:31" 这种时刻上
+ */
+export function timeAxis(min: number, max: number, ticks = 6): Record<string, unknown> {
+  const values = timeTicks(min, max, ticks)
+  return {
+    type: 'value', min, max,
+    axisLabel: { color: cssVar('--ink-2'), fontFamily: cssVar('--num'), fontSize: 13, hideOverlap: true, formatter: timeLabel, customValues: values },
+    axisTick: { show: false, customValues: values },
+  }
+}
+
+/** 按固定时间桶取均值，给占卡堆叠图去锯齿；所有组用同一套桶，堆叠顶端仍然对齐 */
+export function bucketMean<T extends { t: number }>(pts: T[], width: number, val: (p: T) => number): [number, number][] {
+  const out: [number, number][] = []
+  let b = NaN
+  let sum = 0
+  let n = 0
+  for (const p of pts) {
+    const k = Math.floor(p.t / width) * width
+    if (k !== b) {
+      if (n) out.push([b, sum / n])
+      b = k
+      sum = 0
+      n = 0
+    }
+    sum += val(p)
+    n++
+  }
+  if (n) out.push([b, sum / n])
+  return out
 }
 
 /** 两个 #rrggbb 颜色线性插值 */
@@ -173,7 +228,10 @@ export function baseOption(): EC.EChartsOption {
   } as EC.EChartsOption
 }
 
-export function Chart({ option, className = 'chart', onClick, style }: { option: EC.EChartsOption; className?: string; onClick?: (p: unknown) => void; style?: React.CSSProperties }) {
+/**
+ * timeZoom：x 轴是仿真时间且可缩放时传入全程 [min, max]，缩放后按可视区重算整点刻度
+ */
+export function Chart({ option, className = 'chart', onClick, style, timeZoom }: { option: EC.EChartsOption; className?: string; onClick?: (p: unknown) => void; style?: React.CSSProperties; timeZoom?: [number, number] }) {
   const el = useRef<HTMLDivElement>(null)
   const inst = useRef<echarts.EChartsType | null>(null)
   useEffect(() => {
@@ -190,6 +248,22 @@ export function Chart({ option, className = 'chart', onClick, style }: { option:
   useEffect(() => {
     inst.current?.setOption(option, { notMerge: true, lazyUpdate: true })
   }, [option])
+  const [z0, z1] = timeZoom ?? [0, 0]
+  useEffect(() => {
+    const c = inst.current
+    if (!c || z1 <= z0) return
+    const onZoom = () => {
+      const dz = (c.getOption().dataZoom as { start?: number; end?: number }[] | undefined)?.[0]
+      const lo = z0 + ((dz?.start ?? 0) / 100) * (z1 - z0)
+      const hi = z0 + ((dz?.end ?? 100) / 100) * (z1 - z0)
+      const values = timeTicks(lo, hi, 8)
+      c.setOption({ xAxis: { axisLabel: { customValues: values }, axisTick: { customValues: values } } })
+    }
+    c.on('datazoom', onZoom)
+    return () => {
+      c.off('datazoom', onZoom)
+    }
+  }, [z0, z1])
   useEffect(() => {
     const c = inst.current
     if (!c || !onClick) return
