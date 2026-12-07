@@ -409,15 +409,19 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 .launch-form { display: grid; gap: 20px; padding: 26px 30px 28px; }
 .scenarios { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 .scenarios legend { font-size: var(--fs-xs); color: var(--ink-2); margin-bottom: 6px; padding: 0; }
-.sc { position: relative; display: grid; grid-template-columns: 1fr 140px; gap: 4px 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--rail-2); border-radius: 6px; cursor: pointer; }
+.sc { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--rail-2); border-radius: 6px; cursor: pointer; }
 .sc:hover { border-color: var(--rail); }
 .sc.on { border-color: var(--uid); box-shadow: inset 3px 0 0 var(--uid); background: var(--panel); }
 .sc:has(input:focus-visible) { outline: 2px solid var(--uid); outline-offset: 2px; }
 .sc input { position: absolute; opacity: 0; pointer-events: none; }
 .sc-t { font-weight: 500; }
-.sc-h { display: flex; align-items: center; gap: 8px; }
-.sc-h i { display: block; height: 4px; border-radius: 2px; background: var(--ink-2); }
-.sc-h em { font-style: normal; font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; }
+.sc-len { font-style: normal; font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; }
+.sc-key { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+/* 排班条：每小时同宽，未选中的场景降低不透明度，选中的满色 */
+.sc-strip { grid-column: 1 / -1; position: relative; display: block; height: 36px; border-radius: 3px; overflow: hidden; opacity: 0.55; transition: opacity 0.15s; }
+.sc-strip svg { display: block; width: 100%; height: 100%; }
+.sc-down { position: absolute; top: 0; bottom: 0; border-top: 2px solid var(--critical); background: repeating-linear-gradient(-55deg, var(--critical) 0 1.5px, transparent 1.5px 6px); opacity: 0.85; }
+.sc:hover .sc-strip, .sc.on .sc-strip { opacity: 1; }
 .sc-d { grid-column: 1 / -1; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.6; }
 .launch-row { display: flex; flex-wrap: wrap; gap: 14px 18px; }
 .launch-row .field { flex: 1; min-width: 150px; }

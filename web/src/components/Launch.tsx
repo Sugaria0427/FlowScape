@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { api } from '../api'
 import { shortLabel } from '../charts'
 import { GROUP_ORDER } from '../theme'
-import type { Meta } from '../types'
+import type { Meta, ScenarioMeta } from '../types'
 
 interface Props {
   meta: Meta
@@ -25,6 +25,8 @@ export function Launch({ meta, duel, onReplay, title, lead, pending }: Props) {
   const policies = duel ? [p1, p2] : [p1]
   const main = meta.presets.filter((p) => !p.name.startsWith('hcfs_') || p.name === 'hcfs_pack')
   const maxH = Math.max(...meta.scenarios.map((s) => s.duration_h))
+  // 所有场景共用一个 y 比例：条与条之间的高低可以直接比
+  const peak = Math.max(1, ...meta.scenarios.map((s) => stackPeak(s)))
 
   const start = async () => {
     setBusy(true)
@@ -51,12 +53,13 @@ export function Launch({ meta, duel, onReplay, title, lead, pending }: Props) {
       </div>
       <div className="launch-form plate">
         <fieldset className="scenarios">
-          <legend className="lbl">场景</legend>
+          <legend className="lbl">场景<span className="sc-key">曲线为各组每小时提交的任务数（堆叠），暗底为夜间 0–8 点，红色斜纹为节点故障</span></legend>
           {meta.scenarios.map((s) => (
             <label key={s.name} className={'sc' + (s.name === scenario ? ' on' : '')}>
               <input type="radio" name="scenario" value={s.name} checked={s.name === scenario} onChange={() => setScenario(s.name)} />
               <span className="sc-t">{s.title}</span>
-              <span className="sc-h"><i style={{ width: `${(s.duration_h / maxH) * 100}%` }} /><em className="num">{s.duration_h} 小时</em></span>
+              <em className="sc-len num">{s.duration_h} 小时</em>
+              <ScenarioStrip s={s} maxH={maxH} peak={peak} />
               {s.name === scenario && <span className="sc-d">{s.description}</span>}
             </label>
           ))}
@@ -93,6 +96,54 @@ export function Launch({ meta, duel, onReplay, title, lead, pending }: Props) {
         {err && <p className="error">{err}</p>}
       </div>
     </div>
+  )
+}
+
+const stackPeak = (s: ScenarioMeta) => {
+  const rows = Object.values(s.arrivals ?? {})
+  return rows.length ? Math.max(...rows[0].map((_, h) => rows.reduce((a, r) => a + (r[h] ?? 0), 0))) : 0
+}
+
+/**
+ * 场景排班条：各组逐小时到达率按组堆叠。每小时同宽、y 比例全场景共用，
+ * 所以 72 小时的场景更长、刷屏的尖峰更高；节点故障画红色斜纹，夜间 0–8 点压暗
+ */
+function ScenarioStrip({ s, maxH, peak }: { s: ScenarioMeta; maxH: number; peak: number }) {
+  const H = 36
+  const hours = s.duration_h
+  const arr = s.arrivals ?? {}
+  const ids = GROUP_ORDER.filter((g) => arr[g])
+  const y = (v: number) => H - (v / peak) * (H - 2)
+  // 从下往上累加：base[h] 是当前组的底边
+  const base = Array<number>(hours).fill(0)
+  const areas = ids.map((g) => {
+    const lo = base.slice()
+    arr[g].forEach((v, h) => (base[h] += v))
+    const pt = (v: number[], h: number) => `L${h + 0.5},${y(v[h]).toFixed(2)}`
+    const hs = [...Array(hours).keys()]
+    const d = `M0,${y(lo[0]).toFixed(2)}L0,${y(base[0]).toFixed(2)}${hs.map((h) => pt(base, h)).join('')}`
+      + `L${hours},${y(base[hours - 1]).toFixed(2)}L${hours},${y(lo[hours - 1]).toFixed(2)}${hs.reverse().map((h) => pt(lo, h)).join('')}Z`
+    return { g, d }
+  })
+  const downs = (s.events ?? []).filter((e) => e.kind === 'node_down')
+  const bursts = (s.events ?? []).filter((e) => e.kind === 'burst')
+  const label = [
+    `各组每小时提交任务数，峰值约 ${Math.round(stackPeak(s))} 个`,
+    ...bursts.map((e) => `第 ${e.at_h}–${e.at_h + e.dur_h} 小时 ${e.group} 组到达率 ×${e.factor}`),
+    ...downs.map((e) => `第 ${e.at_h}–${e.at_h + e.dur_h} 小时 ${e.node} 故障`),
+  ].join('；')
+  const pct = (h: number) => `${(h / hours) * 100}%`
+  // SVG 按小时非等比拉伸，斜纹会被拉变形，故障区间用 HTML 覆盖层画
+  return (
+    <span className="sc-strip" style={{ width: `${(hours / maxH) * 100}%` }} role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${hours} ${H}`} preserveAspectRatio="none" aria-hidden>
+        <rect width={hours} height={H} fill="var(--well)" />
+        {Array.from({ length: Math.ceil(hours / 24) }, (_, d) => <rect key={d} x={d * 24} width={8} height={H} fill="var(--lo)" />)}
+        {areas.map((a) => <path key={a.g} d={a.d} fill={`var(--g-${a.g})`} />)}
+        {Array.from({ length: Math.floor((hours - 1) / 24) }, (_, d) => <rect key={d} x={(d + 1) * 24 - 0.1} width={0.2} height={H} fill="var(--ink-2)" />)}
+      </svg>
+      {downs.map((e, i) => <i key={i} className="sc-down" style={{ left: pct(e.at_h), width: pct(e.dur_h) }} title={`${e.node} 故障 ${e.dur_h} 小时`} />)}
+    </span>
   )
 }
 
