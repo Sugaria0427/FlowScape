@@ -172,6 +172,15 @@ export function mix(a: string, b: string, t: number): string {
   return '#' + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')
 }
 
+/** 压在某个底色上的文字该用白字还是深墨色：按 WCAG 对比度取更高的一边 */
+export function inkOn(bg: string): string {
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const n = parseInt(bg.slice(1), 16)
+  const L = 0.2126 * lin(((n >> 16) & 255) / 255) + 0.7152 * lin(((n >> 8) & 255) / 255) + 0.0722 * lin((n & 255) / 255)
+  const dark = 0.018 // #1c1e21 的相对亮度
+  return (1.05) / (L + 0.05) >= (L + 0.05) / (dark + 0.05) ? '#ffffff' : '#1c1e21'
+}
+
 /** 单色相顺序色阶：0 贴近底色，1 为满色；暗色与亮色各自从本主题的底色出发 */
 export function seqRamp(color = cssVar('--ink'), from = 0.12): (t: number) => string {
   const bg = cssVar('--bg')
