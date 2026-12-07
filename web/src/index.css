@@ -200,6 +200,19 @@ select:hover, input:hover { border-color: var(--ink-2); }
 }
 @keyframes sleepers { to { background-position: 12px 0; } }
 
+.groupkey { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 14px 0 0; padding: 0; font-size: var(--fs-sm); }
+.groupkey li { display: inline-flex; align-items: center; gap: 6px; }
+.groupkey i { width: 10px; height: 10px; border-radius: 2px; }
+.groupkey span { color: var(--ink-2); font-size: var(--fs-xs); }
+.chart.dot-chart { height: 330px; }
+.chart.race-big { height: 320px; }
+.multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 28px; }
+.multiples figure { margin: 0; min-width: 0; }
+.multiples figcaption, .th-pol { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+.multiples figcaption i, .th-pol i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.th-pol { font-size: var(--fs-xs); }
+.chart.mini-chart { height: 190px; }
+
 /* 兼容：旧页面的卡片与双列（逐页替换为 .section / .cols） */
 .panel { background: var(--panel); border: 1px solid var(--rail-2); border-radius: 8px; padding: 14px 16px; min-width: 0; }
 .panel h3 { font-size: var(--fs-lg); }
@@ -381,7 +394,7 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 .score-cols span:last-child { text-align: right; }
 .score .tug { border-bottom: 1px solid var(--rail-2); }
 .score h3 { font-size: var(--fs-sm); margin: 18px 0 4px; }
-.race-chart { height: 130px; }
+.chart.race-chart { height: 130px; }
 .final { margin-top: 6px; }
 
 /* ================================================================ 集群页（旧结构，第 11 步重写） */
