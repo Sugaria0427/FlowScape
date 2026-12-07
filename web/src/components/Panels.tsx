@@ -1,9 +1,12 @@
-/** 指挥中心的周边部件：时钟与 KPI、解说字幕、迷你图、导演面板、图例 */
-import { useMemo } from 'react'
+/** 指挥中心的周边部件：状态牌、解说字幕、底部小图、导演弹层、图例 */
+import { useMemo, useState } from 'react'
 
-import { Chart, baseOption, groupCss } from '../charts'
-import type { ClusterStore, Kpi } from '../store'
+import { Chart, baseOption, cssVar, groupCss } from '../charts'
+import type { ClusterStore } from '../store'
 import { clock } from '../theme'
+import { GpuStrip } from './viz/GpuStrip'
+import { SatBars } from './viz/SatBars'
+import { Sparkline } from './viz/Sparkline'
 
 export function Clock({ t }: { t: number }) {
   const c = clock(t)
@@ -15,121 +18,214 @@ export function Clock({ t }: { t: number }) {
   )
 }
 
-export function Kpis({ k }: { k: Kpi }) {
-  const items: [string, string, boolean?][] = [
-    ['吞吐量（个/时）', k.throughputH.toFixed(1)],
-    ['平均排队', `${k.avgWaitMin.toFixed(0)} 分`],
-    ['占卡率', `${(k.util * 100).toFixed(0)}%`],
-    ['排队中', String(k.queue)],
-    ['组间公平 Jain', k.jain.toFixed(3)],
-    ['DDL 错过', String(k.ddlMissed), k.ddlMissed > 0],
-    ['抢占', String(k.preempts)],
-  ]
+/** 状态牌：左边"现在几点、谁在调度"，中间三块主指标各配一个小图，右边一列次要指标 */
+export function Board({ store, title, sub }: { store: ClusterStore; title: string; sub: React.ReactNode }) {
+  const k = store.kpi()
+  const gs = store.groupStatus()
+  const healthy = [...store.gpus.values()].filter((g) => g.healthy).length
+  const recent = store.series.filter((s) => s.t >= store.t - 6 * 3600)
+  const step = Math.max(1, Math.floor(recent.length / 120))
+  const qpts = recent.filter((_, i) => i % step === 0 || i === recent.length - 1).map((s) => [s.t, s.queue] as [number, number])
+  const hourAgo = recent.find((s) => s.t >= store.t - 3600)
+  const dq = hourAgo ? k.queue - hourAgo.queue : 0
+  const worst = gs.reduce((a, b) => (b.satNow < a.satNow ? b : a), gs[0])
   return (
-    <div className="kpis">
-      {items.map(([l, v, bad]) => (
-        <div className="kpi" key={l}>
-          <span className={'v' + (bad ? ' bad' : '')}>{v}</span>
-          <span className="l">{l}</span>
+    <header className="board">
+      <div className="board-id">
+        <Clock t={store.t} />
+        <div className="who">
+          <strong>{title}</strong>
+          <span>{sub}</span>
         </div>
-      ))}
-    </div>
+      </div>
+      <div className="metric">
+        <span className="m-l">占卡率</span>
+        <span className="m-v num">{(k.util * 100).toFixed(0)}<small>%</small></span>
+        <div className="m-viz">
+          <GpuStrip store={store} width={236} height={24} />
+          <span className="m-note">{healthy < store.gpus.size ? `${store.gpus.size - healthy} 张卡故障，` : ''}{k.running} 个任务在跑</span>
+        </div>
+      </div>
+      <div className="metric">
+        <span className="m-l">排队中</span>
+        <span className="m-v num">{k.queue}<small>个</small></span>
+        <div className="m-viz">
+          <Sparkline points={qpts} width={150} height={26} label="近 6 小时排队任务数" />
+          <span className="m-note">平均等待 {k.avgWaitMin.toFixed(0)} 分钟{hourAgo ? `，比 1 小时前${dq === 0 ? '持平' : dq > 0 ? ` ↑${dq}` : ` ↓${-dq}`}` : ''}</span>
+        </div>
+      </div>
+      <div className="metric">
+        <span className="m-l">组间公平 Jain</span>
+        <span className="m-v num">{k.jain.toFixed(3)}</span>
+        <div className="m-viz">
+          <SatBars groups={gs} height={24} />
+          <span className="m-note">{worst && worst.satNow < 0.999 ? `最吃亏：${worst.name} ${(worst.satNow * 100).toFixed(0)}%` : '各组保底份额都已满足'}</span>
+        </div>
+      </div>
+      <dl className="board-minor">
+        <div><dt>吞吐</dt><dd className="num">{k.throughputH.toFixed(1)}<small> 个/时</small></dd></div>
+        <div><dt>已完成</dt><dd className="num">{k.done}</dd></div>
+        <div className={k.ddlMissed > 0 ? 'bad' : ''}><dt>DDL 错过</dt><dd className="num">{k.ddlMissed > 0 && <Warn />}{k.ddlMissed}</dd></div>
+        <div><dt>抢占</dt><dd className="num">{k.preempts}</dd></div>
+      </dl>
+    </header>
   )
 }
+
+function Warn() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-label="警告" style={{ marginRight: 4, verticalAlign: -1 }}>
+      <path d="M7 1 13 12.5H1Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M7 5.5v3.2M7 10.3v.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+const KIND_LABEL: Record<string, string> = { preempt: '抢占', fail: '故障', timeout: '超时', reserve: '预留', start: '开工', ddl: 'DDL', node: '节点', policy: '策略' }
 
 export function Ticker({ store, onPick }: { store: ClusterStore; onPick: (id: number) => void }) {
   const items = store.ticker.slice(-60).reverse()
   return (
-    <div className="ticker">
-      <h3>调度解说</h3>
+    <section className="ticker" aria-label="调度解说">
+      <h3>调度解说<span className="muted">点一条查看任务详情</span></h3>
       <ul aria-live="off">
-        {items.length === 0 && <li><span /> <span className="muted">等待第一个调度决策……</span></li>}
+        {items.length === 0 && <li className="empty">等第一个调度决策……</li>}
         {items.map((it, i) => (
-          <li key={`${it.t}-${i}`} className={it.kind} onClick={() => it.job != null && onPick(it.job)}>
-            <span className="t">{clock(it.t).hhmm}</span>
-            <span className="x">{it.text}</span>
+          <li key={`${it.t}-${i}`} className={'k-' + it.kind}>
+            <button type="button" onClick={() => it.job != null && onPick(it.job)} disabled={it.job == null}>
+              <span className="t num">{clock(it.t).hhmm}</span>
+              <span className="tag">{it.group && <i style={{ background: `var(--g-${it.group})` }} />}{KIND_LABEL[it.kind] ?? '调度'}</span>
+              <span className="x">{it.text}</span>
+            </button>
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   )
 }
 
-/** 各组占用卡数的堆叠面积 + 排队长度 */
+/** 底部小图：上 = 各组占卡堆叠（虚线为全集群卡数），下 = 排队任务数；共用时间轴，不做双 y 轴 */
 export function MiniCharts({ store, version }: { store: ClusterStore; version: number }) {
   const option = useMemo(() => {
-    const ts = store.series.slice(-400)
+    const ts = store.series.slice(-480)
     const base = baseOption()
+    const ink2 = cssVar('--ink-2')
+    const x0 = ts[0]?.t
+    const x1 = ts[ts.length - 1]?.t
+    const xa = (i: number, show: boolean) => ({
+      ...(base.xAxis as object), type: 'value', gridIndex: i, min: x0, max: x1,
+      axisLabel: { show, color: ink2, fontFamily: cssVar('--num'), formatter: (v: number) => clock(v).hhmm },
+    })
+    const ya = (i: number, name: string, max?: number) => ({
+      ...(base.yAxis as object), type: 'value', gridIndex: i, name, max, splitNumber: 2,
+      nameLocation: 'middle', nameRotate: 90, nameGap: 28, nameTextStyle: { color: ink2, fontSize: 11 },
+    })
+    const total = store.gpus.size
     return {
       ...base,
-      grid: { left: 40, right: 12, top: 26, bottom: 22 },
-      legend: { ...(base.legend as object), data: store.groups.map((g) => g.name), textStyle: { fontSize: 11, color: (base.textStyle as { color: string }).color } },
-      tooltip: { ...(base.tooltip as object), valueFormatter: (v: unknown) => (typeof v === 'number' ? v.toFixed(1) : String(v)) },
-      xAxis: { ...(base.xAxis as object), type: 'value', min: ts[0]?.t, max: ts[ts.length - 1]?.t, axisLabel: { formatter: (v: number) => clock(v).hhmm, color: (base.textStyle as { color: string }).color } },
-      yAxis: { ...(base.yAxis as object), type: 'value', name: '占用卡数', nameTextStyle: { fontSize: 11 } },
+      grid: [{ left: 48, right: 14, top: 26, height: '44%' }, { left: 48, right: 14, bottom: 22, height: '18%' }],
+      legend: { ...(base.legend as object), data: store.groups.map((g) => g.name), left: 'auto', right: 8, top: 0, itemGap: 10, itemWidth: 8, itemHeight: 8, textStyle: { color: ink2, fontSize: 11 } },
+      axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      tooltip: {
+        ...(base.tooltip as object),
+        formatter: (ps: { seriesName: string; value: number[]; color: string }[]) => {
+          if (!ps.length) return ''
+          const rows = ps.filter((p) => p.value[1] > 0.05).map((p) => `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-right:6px"></span>${p.seriesName} <b>${p.value[1].toFixed(p.seriesName === '排队任务' ? 0 : 1)}</b>`)
+          const c = clock(ps[0].value[0])
+          return `第 ${c.day} 天 ${c.hhmm}<br/>${rows.join('<br/>')}`
+        },
+      },
+      xAxis: [xa(0, false), xa(1, true)],
+      yAxis: [ya(0, '占卡', total), ya(1, '排队')],
       animation: false,
-      series: store.groups.map((g) => ({
-        name: g.name,
-        type: 'line',
-        stack: 'held',
-        showSymbol: false,
-        lineStyle: { width: 0 },
-        areaStyle: { color: groupCss(g.id), opacity: 0.85 },
-        itemStyle: { color: groupCss(g.id) },
-        data: ts.map((s) => [s.t, s.groups[g.id]?.held ?? 0]),
-      })),
+      series: [
+        ...store.groups.map((g, i) => ({
+          name: g.name, type: 'line', stack: 'held', xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, step: 'end',
+          lineStyle: { width: 0 }, areaStyle: { color: groupCss(g.id), opacity: 0.85 }, itemStyle: { color: groupCss(g.id) },
+          data: ts.map((s) => [s.t, s.groups[g.id]?.held ?? 0]),
+          ...(i === 0 ? { markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: ink2, type: 'dashed', width: 1 }, data: [{ yAxis: total }] } } : {}),
+        })),
+        {
+          name: '排队任务', type: 'line', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false,
+          lineStyle: { width: 2, color: cssVar('--ink-2') }, itemStyle: { color: cssVar('--ink-2') },
+          areaStyle: { color: cssVar('--ink'), opacity: 0.06 },
+          data: ts.map((s) => [s.t, s.queue]),
+        },
+      ],
     }
     // version 触发重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, Math.floor(version / 20)])
   return (
-    <div className="minis">
-      <h3>各课题组占卡（堆叠）</h3>
-      <div style={{ height: 'calc(100% - 22px)' }}>
+    <section className="minis" aria-label="各课题组占卡与排队走势">
+      <h3>占卡与排队<span className="muted">虚线为全集群 {store.gpus.size} 卡</span></h3>
+      <div className="minis-chart">
         <Chart option={option as never} />
+      </div>
+    </section>
+  )
+}
+
+const ACTS: [string, string, string][] = [
+  ['NLP 组刷屏', 'BURST nlp 8 train_dist', '给 NLP 组生成器进程发 SIGUSR1，到达率 ×8，全是多卡训练'],
+  ['DDL 来袭', 'BURST conf 6 ddl', '投会议组集中提交带截止时间的冲刺任务'],
+  ['本科生作业周', 'BURST ug 6 debug', '本科课设组调试任务暴增'],
+  ['恢复平静', 'CALM nlp', '取消所有突发，到达率回到平时'],
+  ['node2 宕机 3 小时', 'NODE_DOWN node2 3', '上面的任务回滚到 checkpoint 重新排队'],
+  ['新卡上架', 'ADD_NODE node9 H100-80G 8', '新增一台 8×H100 服务器'],
+]
+
+/** 导演面板：一键制造场面（实时模式经守护进程落到信号 / 共享内存 / 引擎命令） */
+export function Director({ send, onStop, close }: { send: (cmd: string) => void; onStop: () => void; close: () => void }) {
+  const [confirm, setConfirm] = useState(false)
+  return (
+    <div className="director" aria-label="导演面板">
+      <p className="pop-h">制造一个场面</p>
+      {ACTS.map(([label, cmd, tip]) => (
+        <button key={label} type="button" className="act" onClick={() => {
+          send(cmd)
+          if (label === '恢复平静') ['conf', 'ug'].forEach((g) => send(`CALM ${g}`))
+          close()
+        }}>
+          <b>{label}</b>
+          <span>{tip}</span>
+        </button>
+      ))}
+      <div className="pop-foot">
+        {confirm ? (
+          <>
+            <span className="muted">停止后所有仿真结束</span>
+            <button type="button" className="btn" onClick={() => setConfirm(false)}>取消</button>
+            <button type="button" className="btn danger" onClick={() => { onStop(); close() }}>确认停止</button>
+          </>
+        ) : (
+          <button type="button" className="btn danger" onClick={() => setConfirm(true)}>停止守护进程</button>
+        )}
       </div>
     </div>
   )
 }
 
-interface DirectorProps {
-  send: (cmd: string) => void
-  disabled?: boolean
-}
-
-/** 导演面板：一键制造场面（实时模式经守护进程落到信号 / 共享内存 / 引擎命令） */
-export function Director({ send, disabled }: DirectorProps) {
-  const acts: [string, string, string][] = [
-    ['NLP 组刷屏', 'BURST nlp 8 train_dist', '给 NLP 组生成器进程发 SIGUSR1，到达率 ×8，全是多卡训练'],
-    ['DDL 来袭', 'BURST conf 6 ddl', '投会议组集中提交带截止时间的冲刺任务'],
-    ['本科生作业周', 'BURST ug 6 debug', '本科课设组调试任务暴增'],
-    ['恢复平静', 'CALM nlp', '取消 NLP 组突发'],
-    ['node2 宕机 3 小时', 'NODE_DOWN node2 3', '上面的任务回滚到 checkpoint 重新排队'],
-    ['新卡上架', 'ADD_NODE node9 H100-80G 8', '新增一台 8×H100 服务器'],
+/** 图例：图标与舞台上的形状一致 */
+export function Legend() {
+  const S = 14
+  const box = (children: React.ReactNode) => <svg width={S} height={S} viewBox="0 0 14 14" aria-hidden>{children}</svg>
+  const c = 'var(--ink-2)'
+  const items: [React.ReactNode, string][] = [
+    [box(<circle cx="7" cy="7" r="4.5" fill={c} />), '调试'],
+    [box(<path d="M7 1.5 12.5 7 7 12.5 1.5 7Z" fill={c} />), '推理'],
+    [box(<rect x="2.5" y="2.5" width="9" height="9" rx="1.5" fill={c} />), '训练'],
+    [box(<path d="M7 1.3 12 4.2v5.6L7 12.7 2 9.8V4.2Z" fill={c} />), '分布式训练'],
+    [box(<path d="M7 1 8.6 5.2 13 5.4 9.6 8.2 10.7 12.6 7 10.1 3.3 12.6 4.4 8.2 1 5.4 5.4 5.2Z" fill={c} />), 'DDL（外圈为剩余时间）'],
+    [box(<rect x="2" y="2" width="10" height="10" rx="1.5" fill={c} fillOpacity={0.35} stroke={c} strokeWidth="1.5" />), '借卡，可被收回'],
+    [box(<><rect x="2" y="2" width="10" height="10" rx="1.5" fill={c} fillOpacity={0.45} /><path d="M2 8 8 2M5 12l7-7" stroke="var(--bg)" strokeWidth="1.5" /></>), '启动中'],
+    [box(<path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9" fill="none" stroke="var(--warning)" strokeWidth="1.8" />), '为大任务预留'],
+    [box(<><circle cx="7" cy="7" r="4" fill="var(--route)" /></>), '信号机亮：有排队'],
+    [box(<><circle cx="7" cy="7" r="4" fill="var(--critical)" /></>), '信号机红：队头等超 2 小时'],
   ]
   return (
-    <div className="director" role="group" aria-label="导演面板">
-      {acts.map(([label, cmd, tip]) => (
-        <button key={label} className="btn" title={tip} disabled={disabled} onClick={() => {
-          send(cmd)
-          if (label === '恢复平静') ['conf', 'ug'].forEach((g) => send(`CALM ${g}`))
-        }}>{label}</button>
-      ))}
-    </div>
-  )
-}
-
-export function Legend() {
-  return (
     <div className="legend" aria-label="图例">
-      <span><i className="circle" />调试</span>
-      <span><i className="diamond" />推理</span>
-      <span><i />训练</span>
-      <span>⬡ 分布式训练</span>
-      <span>★ DDL（外圈为剩余时间）</span>
-      <span><i className="hollow" />借卡（可被收回）</span>
-      <span><i className="hatch" />启动中</span>
-      <span style={{ color: 'var(--warning)' }}>▢ 预留</span>
+      {items.map(([icon, label]) => <span key={label}>{icon}{label}</span>)}
     </div>
   )
 }

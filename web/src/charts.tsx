@@ -32,6 +32,83 @@ export function policyColor(p: string): string {
 }
 export const isOurs = (p: string) => p.startsWith('hcfs')
 
+/** 点图里每个策略的形状固定（不只靠颜色区分，灰阶在投影上也分得开） */
+const BASE_SYMBOLS = ['rect', 'triangle', 'diamond', 'emptyCircle', 'emptyRect', 'emptyTriangle']
+export function policySymbol(p: string): string {
+  if (isOurs(p)) return 'circle'
+  return BASE_SYMBOLS[Math.max(0, BASE_POLICIES.indexOf(p)) % BASE_SYMBOLS.length]
+}
+
+/** "HCFS-Elastic（分层 CFS + 弹性借还，本项目）" → "HCFS-Elastic" */
+export const shortLabel = (label: string) => label.split('（')[0].trim()
+
+export interface DotSeries {
+  name: string
+  policy: string
+  values: number[]
+}
+
+/**
+ * 点图 / 哑铃图：每行一个课题组，每个策略一个点，同一行最小值到最大值连一根细线。
+ * 右侧可以给每行写一句注记（如"HCFS 比最好的基线高 3 个百分点"）。
+ */
+export function dotPlotOption(opts: {
+  rows: { id: string; name: string }[]
+  series: DotSeries[]
+  x: { min?: number; max?: number; log?: boolean; fmt: (v: number) => string; name?: string }
+  notes?: string[]
+}): EC.EChartsOption {
+  const base = baseOption()
+  const ink = cssVar('--ink')
+  const ink2 = cssVar('--ink-2')
+  const rail = cssVar('--rail')
+  const { rows, series, x, notes } = opts
+  const rich = Object.fromEntries(rows.map((r) => [`g_${r.id}`, { width: 9, height: 9, borderRadius: 2, backgroundColor: groupCss(r.id) }]))
+  const range = rows.map((_, i) => {
+    const vs = series.map((s) => s.values[i]).filter((v) => isFinite(v))
+    return [Math.min(...vs), Math.max(...vs), i]
+  })
+  return {
+    ...base,
+    grid: { left: 118, right: notes ? 118 : 24, top: 34, bottom: 34 },
+    legend: { ...(base.legend as object), data: series.map((s) => ({ name: s.name, icon: policySymbol(s.policy) })) },
+    tooltip: { ...(base.tooltip as object), trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: rail, opacity: 0.25 } }, valueFormatter: (v: unknown) => (typeof v === 'number' ? x.fmt(v) : String(v)) },
+    xAxis: {
+      ...(base.xAxis as object), type: x.log ? 'log' : 'value', min: x.min, max: x.max, name: x.name, nameLocation: 'end', nameGap: 8,
+      nameTextStyle: { color: ink2, fontSize: 11, align: 'right', verticalAlign: 'top', padding: [14, 0, 0, 0] },
+      axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: cssVar('--rail-2'), type: 'dashed' } },
+      axisLabel: { ...((base.xAxis as { axisLabel: object }).axisLabel), formatter: (v: number) => x.fmt(v) },
+    },
+    yAxis: [
+      {
+        type: 'category', inverse: true, data: rows.map((r) => r.name), axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: ink, fontSize: 13, formatter: (v: string, i: number) => `{g_${rows[i]?.id}|}  ${v}`, rich },
+      },
+      ...(notes ? [{
+        type: 'category' as const, inverse: true, position: 'right' as const, data: notes, axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: ink2, fontSize: 12 },
+      }] : []),
+    ],
+    series: [
+      {
+        type: 'custom', silent: true, z: 1, data: range,
+        renderItem: (_: unknown, api: { value: (i: number) => number; coord: (p: number[]) => number[] }) => {
+          const a = api.coord([api.value(0), api.value(2)])
+          const b = api.coord([api.value(1), api.value(2)])
+          return { type: 'line', shape: { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }, style: { stroke: rail, lineWidth: 3, lineCap: 'round' } }
+        },
+        tooltip: { show: false },
+      },
+      ...series.map((s) => ({
+        name: s.name, type: 'scatter', z: isOurs(s.policy) ? 4 : 3,
+        symbol: policySymbol(s.policy), symbolSize: isOurs(s.policy) ? 15 : 11,
+        itemStyle: { color: policyColor(s.policy), borderColor: cssVar('--bg'), borderWidth: 2 },
+        data: s.values.map((v, i) => [v, i]),
+      })),
+    ],
+  } as EC.EChartsOption
+}
+
 /** 两个 #rrggbb 颜色线性插值 */
 export function mix(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16)
@@ -44,6 +121,32 @@ export function mix(a: string, b: string, t: number): string {
 export function seqRamp(color = cssVar('--ink'), from = 0.12): (t: number) => string {
   const bg = cssVar('--bg')
   return (t: number) => mix(bg, color, from + (1 - from) * Math.max(0, Math.min(1, t)))
+}
+
+/**
+ * 热力格子：每格自带颜色的 custom series（ECharts 的 heatmap 必须配 visualMap，逐格配色会被覆盖）。
+ * data 每项：{ value: [x, y, ...], itemStyle: { color }, label?: 文字, labelColor? }
+ */
+export function cellSeries(data: { value: (number | string)[]; itemStyle: { color: string }; label?: string; labelColor?: string }[], fontSize = 16): object {
+  return {
+    type: 'custom',
+    data,
+    encode: { x: 0, y: 1 },
+    renderItem: (params: { dataIndex: number }, api: { value: (i: number) => number; coord: (p: number[]) => number[]; size: (p: number[]) => number[] }) => {
+      const d = data[params.dataIndex]
+      const c = api.coord([api.value(0), api.value(1)])
+      const s = api.size([1, 1])
+      const w = s[0] - 4
+      const h = s[1] - 4
+      return {
+        type: 'group',
+        children: [
+          { type: 'rect', shape: { x: c[0] - w / 2, y: c[1] - h / 2, width: w, height: h, r: 4 }, style: { fill: d.itemStyle.color } },
+          ...(d.label ? [{ type: 'text', style: { x: c[0], y: c[1], text: d.label, fill: d.labelColor ?? cssVar('--ink'), align: 'center', verticalAlign: 'middle', font: `600 ${fontSize}px ${cssVar('--num')}` } }] : []),
+        ],
+      }
+    },
+  }
 }
 
 /** 所有图共享的外观：一条 y 轴、虚线淡网格、十字准线、文字用墨色而不用系列色 */

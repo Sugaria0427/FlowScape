@@ -64,6 +64,8 @@ function Tip({ store, h, left, top, maxW }: { store: ClusterStore; h: HoverInfo;
   const j = h.jobId != null ? store.jobs.get(h.jobId) : undefined
   const g = h.gpuId ? store.gpus.get(h.gpuId) : undefined
   const x = Math.min(left, maxW - 330)
+  if (h.kind === 'node' && h.node) return <NodeTip store={store} name={h.node} left={x} top={top} />
+  if (h.kind === 'group' && h.group) return <GroupTip store={store} id={h.group} left={x} top={top} />
   return (
     <div className="tooltip" style={{ left: x, top }}>
       {g && (
@@ -95,6 +97,36 @@ function Tip({ store, h, left, top, maxW }: { store: ClusterStore; h: HoverInfo;
       ) : (
         !g?.allocs.length && <div className="muted">空闲</div>
       )}
+    </div>
+  )
+}
+
+function NodeTip({ store, name, left, top }: { store: ClusterStore; name: string; left: number; top: number }) {
+  const n = store.cluster.nodes.find((x) => x.name === name)
+  if (!n) return null
+  const m = store.cluster.models[n.model]
+  const gpus = n.gpus.map((g) => store.gpus.get(g.id)).filter(Boolean)
+  const busy = gpus.filter((g) => g!.allocs.length).length
+  const bad = gpus.filter((g) => !g!.healthy).length
+  const doms = new Set(n.gpus.map((g) => g.domain).filter(Boolean)).size
+  return (
+    <div className="tooltip" style={{ left, top }}>
+      <b>{n.name}，{n.model} × {n.gpus.length}</b>
+      {m && <div>显存 {m.mem}G，相对算力 ×{m.speed}{m.mig ? '，可切 MIG' : ''}</div>}
+      <div className="muted">{doms ? `${doms} 个 NVLink 域` : '卡间走 PCIe'}，节点间{n.inter === 'ib' ? ' InfiniBand' : '以太网'}</div>
+      <div className="muted">{bad ? `${bad} 张故障，` : ''}{busy} / {n.gpus.length} 张在用</div>
+    </div>
+  )
+}
+
+function GroupTip({ store, id, left, top }: { store: ClusterStore; id: string; left: number; top: number }) {
+  const g = store.groupStatus().find((x) => x.id === id)
+  if (!g) return null
+  return (
+    <div className="tooltip" style={{ left, top }}>
+      <b>{g.name}</b>
+      <div>占 {g.held.toFixed(1)} 卡，保底 {g.entitled.toFixed(1)} 卡{g.held > g.entitled + 1e-6 ? `，其中 ${(g.held - g.entitled).toFixed(1)} 卡是借来的` : ''}</div>
+      <div className="muted">排队 {g.pending} 个；当前满足率 {(g.satNow * 100).toFixed(0)}%，至今平均 {(g.satAvg * 100).toFixed(0)}%</div>
     </div>
   )
 }

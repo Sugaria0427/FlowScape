@@ -1,14 +1,20 @@
-/** 算法对决：同一份负载、两个策略左右同步播放，中间计分板 */
+/** 算法对决：同一份负载、两个策略上下同步播放，右侧拔河计分板 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { fetchReplay, useApp, useMeta, useTick } from '../app-state'
+import { Chart, baseOption, cssVar } from '../charts'
 import { Drawer } from '../components/Drawer'
 import { Launch } from '../components/Launch'
 import { Clock } from '../components/Panels'
+import { CopyLink, KeyHelp, PlayButton, REPLAY_SPEEDS, SpeedSeg, replayMarks, useShortcuts } from '../components/Transport'
+import { Scrubber } from '../components/viz/Scrubber'
+import { TugRow, winner } from '../components/viz/TugRow'
 import { useLiveFeed } from '../live'
 import { StageView } from '../stage/StageView'
 import { ClusterStore, ReplayPlayer } from '../store'
+import { clock } from '../theme'
 import type { Replay } from '../types'
+import { GatewayDown } from './Live'
 
 interface Side {
   r?: Replay
@@ -16,6 +22,8 @@ interface Side {
   player?: ReplayPlayer
   label: string
 }
+
+type Row = [string, number, number, boolean, (v: number) => string]
 
 export function DuelPage() {
   const { palette } = useApp()
@@ -34,7 +42,7 @@ export function DuelPage() {
   const active = sides ?? liveSides
 
   const start = async (scenario: string, policies: string[]) => {
-    setLoading('正在为两个策略各跑一遍同一份负载……')
+    setLoading('正在让两个策略各跑一遍同一份负载')
     try {
       const rs = await Promise.all(policies.map((p) => fetchReplay(scenario, p)))
       setSides(rs.map((r) => {
@@ -63,123 +71,169 @@ export function DuelPage() {
 
   const sidesRef = useRef(active)
   sidesRef.current = active
-  // 左侧舞台的帧回调驱动两个播放器，保证同一时钟
+  // 上方舞台的帧回调驱动两个播放器，保证同一时钟
   const onFrame = useMemo(() => (dt: number) => sidesRef.current?.forEach((s) => s.player?.tick(dt)), [])
+  const marks = useMemo(() => (sides ? sides.flatMap((s) => (s.r ? replayMarks(s.r) : [])).sort((a, b) => a.t - b.t) : []), [sides])
 
-  if (error) return <div className="launch"><p className="error">{error}</p></div>
-  if (!meta) return <div className="launch muted">正在读取配置……</div>
+  const p0 = active?.[0].player
+  const redraw = () => force((x) => x + 1)
+  const seek = (t: number) => {
+    active?.forEach((s) => s.player?.seek(t))
+    redraw()
+  }
+  const toggle = () => {
+    if (!p0 || !active) return
+    const restart = !p0.playing && p0.t >= p0.tEnd
+    active.forEach((s) => {
+      if (!s.player) return
+      if (restart) s.player.seek(s.player.tStart)
+      s.player.playing = !p0.playing || restart
+    })
+    redraw()
+  }
+  const setSpeed = (sp: number) => {
+    active?.forEach((s) => s.player && (s.player.speed = sp))
+    redraw()
+  }
+  useShortcuts({
+    Space: toggle,
+    ArrowLeft: () => p0 && seek(p0.t - 3600),
+    ArrowRight: () => p0 && seek(p0.t + 3600),
+    ...Object.fromEntries(REPLAY_SPEEDS.map((s, i) => [String(i + 1), () => setSpeed(s)])),
+    Escape: () => setSelected(null),
+  })
+
+  if (error) return <GatewayDown error={error} />
+  if (!meta) return <div className="page-body"><p className="state">正在读取配置</p></div>
   if (!active)
     return (
       <>
-        <Launch meta={meta} duel onReplay={start} title="算法对决"
-          lead="两个调度策略吃同一份任务流（同一随机种子、同一时钟），左右同步播放。哪边股道先堵死、哪边卡空着，一眼就能看出来。" />
-        {feed.online && feed.stores.length === 1 && <p className="launch muted">当前守护进程只跑了一个策略；对决需要启动时选两个策略。</p>}
-        {loading && <p className="launch muted">{loading}</p>}
+        <Launch meta={meta} duel onReplay={start} pending={loading} title="算法对决"
+          lead="两个调度策略吃同一份任务流（同一随机种子、同一时钟），上下同步播放。哪边股道先堵死、哪边的卡空着，一眼就能看出来。" />
+        {feed.online && feed.stores.length === 1 && <p className="page-body muted">当前守护进程只跑了一个策略；要对决，启动时选两个策略。</p>}
       </>
     )
 
   const [A, B] = active
-  const p0 = A.player
-  const done = p0 && p0.t >= p0.tEnd
+  const done = Boolean(p0 && p0.t >= p0.tEnd)
+  const rows = scoreRows(A, B)
+  const aw = rows.filter((r) => winner(r[1], r[2], r[3]) < 0).length
+  const bw = rows.filter((r) => winner(r[1], r[2], r[3]) > 0).length
+
   return (
     <div className="duel">
-      <div className="bar">
+      <header className="duel-head">
         <Clock t={A.store.t} />
-        {p0 && (
-          <div className="replaybar">
-            <button className="btn" onClick={() => { active.forEach((s) => s.player && (s.player.playing = !p0.playing)); force((x) => x + 1) }}>
-              {p0.playing ? '暂停' : '播放'}
-            </button>
-            <div className="seg">
-              {[1200, 3600, 10800].map((sp) => (
-                <button key={sp} className={p0.speed === sp ? 'on' : ''} onClick={() => { active.forEach((s) => s.player && (s.player.speed = sp)); force((x) => x + 1) }}>
-                  1秒={sp >= 3600 ? `${sp / 3600}时` : `${sp / 60}分`}
-                </button>
-              ))}
-            </div>
-            <input type="range" min={0} max={p0.tEnd} step={60} value={p0.t} aria-label="回放进度"
-              onChange={(e) => { active.forEach((s) => s.player?.seek(Number(e.target.value))); force((x) => x + 1) }} />
-            <button className="btn" onClick={() => setSides(null)}>换一组</button>
-          </div>
-        )}
-        {!p0 && <span className="muted">实时对决：守护进程把同一批任务同时广播给两个引擎</span>}
-      </div>
+        <div className="side-name a"><strong>{A.label}</strong><span>上方</span></div>
+        <div className="tally num" aria-label={`比分 ${aw} 比 ${bw}`}>
+          <span className={aw > bw ? 'lead' : ''}>{aw}</span><i>:</i><span className={bw > aw ? 'lead' : ''}>{bw}</span>
+        </div>
+        <div className="side-name b"><strong>{B.label}</strong><span>下方</span></div>
+        <p className="tally-note">按右侧 {rows.length} 项指标逐项比，谁好谁得一分</p>
+      </header>
       <div className="duel-body">
-        {[A, B].map((s, i) => (
-          <div className="duel-side" key={i}>
-            <h2>{s.label}</h2>
-            <div className="stage-wrap">
+        <div className="duel-stages">
+          {[A, B].map((s, i) => (
+            <div className="duel-side" key={i}>
+              <span className="side-tag"><b>{s.label}</b></span>
               <StageView store={s.store} palette={palette} compact selected={selected?.side === i ? selected.id : null}
                 onSelect={(id) => setSelected(id == null ? null : { side: i, id })} onFrame={i === 0 ? onFrame : undefined} />
               {selected?.side === i && s.store.jobs.has(selected.id) && (
                 <Drawer store={s.store} jobId={selected.id} palette={palette} godView segments={s.r?.trajectories[String(selected.id)]} onClose={() => setSelected(null)} />
               )}
             </div>
-          </div>
-        ))}
-        <Score a={A} b={B} tick={tick} done={Boolean(done)} />
+          ))}
+        </div>
+        <Score a={A} b={B} rows={rows} tick={tick} done={done} />
+      </div>
+      <div className="transport">
+        {p0 && sides ? (
+          <>
+            <PlayButton playing={p0.playing} ended={done} onClick={toggle} />
+            <Scrubber t={p0.t} t0={p0.tStart} t1={p0.tEnd} series={sides[0].r!.timeseries} groups={A.store.groups} total={A.store.gpus.size} marks={marks} onSeek={seek} />
+            <SpeedSeg speeds={REPLAY_SPEEDS} value={p0.speed} onChange={setSpeed} />
+            <span className="t-sep" />
+            <CopyLink build={() => `/duel?scenario=${sides[0].r!.scenario}&a=${sides[0].r!.policy}&b=${sides[1].r!.policy}&t=${(p0.t / 3600).toFixed(1)}`} />
+            <KeyHelp />
+            <button type="button" className="btn" onClick={() => setSides(null)}>换一组</button>
+          </>
+        ) : (
+          <span className="muted">实时对决：守护进程把同一批任务同时广播给两个引擎</span>
+        )}
       </div>
     </div>
   )
 }
 
-function Score({ a, b, done }: { a: Side; b: Side; tick: number; done: boolean }) {
+function scoreRows(a: Side, b: Side): Row[] {
   const ka = a.store.kpi()
   const kb = b.store.kpi()
   const minSat = (s: ClusterStore) => Math.min(...s.groupStatus().map((g) => g.satAvg))
-  const rows: [string, number, number, boolean, (v: number) => string][] = [
+  return [
     ['已完成任务', ka.done, kb.done, true, (v) => String(v)],
     ['吞吐量（个/时）', ka.throughputH, kb.throughputH, true, (v) => v.toFixed(1)],
     ['平均排队（分钟）', ka.avgWaitMin, kb.avgWaitMin, false, (v) => v.toFixed(0)],
     ['占卡率', ka.util, kb.util, true, (v) => `${(v * 100).toFixed(0)}%`],
     ['排队中', ka.queue, kb.queue, false, (v) => String(v)],
     ['组间公平 Jain', ka.jain, kb.jain, true, (v) => v.toFixed(3)],
-    ['最惨组配额满足率', minSat(a.store), minSat(b.store), true, (v) => `${(v * 100).toFixed(0)}%`],
+    ['最吃亏组的配额满足率', minSat(a.store), minSat(b.store), true, (v) => `${(v * 100).toFixed(0)}%`],
     ['DDL 错过', ka.ddlMissed, kb.ddlMissed, false, (v) => String(v)],
     ['抢占次数', ka.preempts, kb.preempts, false, (v) => String(v)],
   ]
+}
+
+function Score({ a, b, rows, tick, done }: { a: Side; b: Side; rows: Row[]; tick: number; done: boolean }) {
   const sa = a.r?.summary as Record<string, number> | undefined
   const sb = b.r?.summary as Record<string, number> | undefined
-  const final: [string, string, boolean, (v: number) => string][] = [
-    ['平均完成时间 JCT（时）', 'avg_jct_h', false, (v) => v.toFixed(2)],
-    ['短任务平均排队（分）', 'short_avg_wait_min', false, (v) => v.toFixed(0)],
-    ['最惨组 slowdown', 'worst_group_slowdown', false, (v) => v.toFixed(1)],
-    ['Goodput 比例', 'goodput_ratio', true, (v) => `${(v * 100).toFixed(1)}%`],
-  ]
+  const final: Row[] = sa && sb ? [
+    ['平均完成时间 JCT（时）', sa.avg_jct_h, sb.avg_jct_h, false, (v) => v.toFixed(2)],
+    ['短任务平均排队（分）', sa.short_avg_wait_min, sb.short_avg_wait_min, false, (v) => v.toFixed(0)],
+    ['最吃亏组 slowdown', sa.worst_group_slowdown, sb.worst_group_slowdown, false, (v) => v.toFixed(1)],
+    ['Goodput 比例', sa.goodput_ratio, sb.goodput_ratio, true, (v) => `${(v * 100).toFixed(1)}%`],
+  ] : []
   return (
-    <div className="score" aria-label="计分板">
-      {rows.map(([l, x, y, higher, f]) => {
-        const aw = x !== y && (higher ? x > y : x < y)
-        const bw = x !== y && !aw
-        return (
-          <div className="row" key={l}>
-            <span className="l">{l}</span>
-            <span className={'a' + (aw ? ' win' : '')}>{f(x)}</span>
-            <span className="vs">对</span>
-            <span className={'b' + (bw ? ' win' : '')}>{f(y)}</span>
-          </div>
-        )
-      })}
-      {done && sa && sb && (
-        <>
-          <h3 style={{ margin: '14px 0 4px', fontSize: 14 }}>全场战报（含排空阶段）</h3>
-          {final.map(([l, key, higher, f]) => {
-            const x = sa[key]
-            const y = sb[key]
-            const aw = x !== y && (higher ? x > y : x < y)
-            return (
-              <div className="row" key={key}>
-                <span className="l">{l}</span>
-                <span className={'a' + (aw ? ' win' : '')}>{f(x)}</span>
-                <span className="vs">对</span>
-                <span className={'b' + (!aw && x !== y ? ' win' : '')}>{f(y)}</span>
-              </div>
-            )
-          })}
-        </>
+    <aside className="score" aria-label="计分板">
+      <div className="score-cols" aria-hidden><span>{a.label}</span><span>{b.label}</span></div>
+      {rows.map(([l, x, y, hi, f]) => <TugRow key={l} label={l} a={x} b={y} higherBetter={hi} fmt={f} />)}
+      <QueueRace a={a} b={b} tick={tick} />
+      {done && final.length > 0 && (
+        <section className="final">
+          <h3>全场战报（含排空阶段）</h3>
+          {final.map(([l, x, y, hi, f]) => <TugRow key={l} label={l} a={x} b={y} higherBetter={hi} fmt={f} />)}
+        </section>
       )}
-      <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>领先的一方数字下有底线。</p>
-    </div>
+    </aside>
   )
 }
 
+/** 两边排队任务数随时间变化：同一量纲共用一条 y 轴，线尾直接标策略名 */
+function QueueRace({ a, b, tick }: { a: Side; b: Side; tick: number }) {
+  const option = useMemo(() => {
+    const base = baseOption()
+    const ink = cssVar('--ink')
+    const ink2 = cssVar('--ink-2')
+    const line = (s: Side, color: string, dash: boolean) => ({
+      name: s.label, type: 'line', showSymbol: false, step: 'end',
+      lineStyle: { width: 2, color, type: dash ? 'dashed' : 'solid' }, itemStyle: { color },
+      data: s.store.series.map((p) => [p.t, p.queue]),
+    })
+    return {
+      ...base,
+      grid: { left: 30, right: 12, top: 30, bottom: 22 },
+      legend: { ...(base.legend as object), data: [a.label, b.label], icon: 'path://M0,4h24v2H0z', itemWidth: 22, itemHeight: 4, formatter: (n: string) => (n === b.label && n !== a.label ? `${n}（虚线）` : n) },
+      tooltip: { ...(base.tooltip as object), valueFormatter: (v: unknown) => String(v) },
+      xAxis: { ...(base.xAxis as object), type: 'value', min: 0, max: Math.max(a.player?.tEnd ?? 0, a.store.t), interval: 86400, axisLabel: { color: ink2, showMaxLabel: false, formatter: (v: number) => `第 ${clock(v).day} 天` } },
+      yAxis: { ...(base.yAxis as object), type: 'value', splitNumber: 3 },
+      animation: false,
+      series: [line(a, ink, false), line(b, ink2, true)],
+    }
+    // tick 触发重算
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a, b, Math.floor(tick / 6)])
+  return (
+    <section className="race">
+      <h3>排队任务数</h3>
+      <Chart option={option as never} className="chart race-chart" />
+    </section>
+  )
+}

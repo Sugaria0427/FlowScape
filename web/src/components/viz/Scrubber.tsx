@@ -20,7 +20,8 @@ interface Props {
   groups: { id: string }[]
   total: number
   marks: Mark[]
-  onSeek: (t: number) => void
+  /** 不传则为只读（实时模式：只能看走过的路，不能拖） */
+  onSeek?: (t: number) => void
 }
 
 const VW = 1000
@@ -74,35 +75,41 @@ export function Scrubber({ t, t0, t1, series, groups, total, marks, onSeek }: Pr
   const px = (tt: number) => `${((tt - t0) / span) * 100}%`
   const near = hover == null ? [] : marks.filter((m) => Math.abs(m.t - hover) <= span / 120)
 
+  const seekable = onSeek
+    ? {
+        role: 'slider',
+        tabIndex: 0,
+        'aria-valuemin': t0,
+        'aria-valuemax': t1,
+        'aria-valuenow': Math.round(t),
+        'aria-valuetext': fmt(t),
+        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          onSeek(tAt(e.clientX))
+        },
+        onKeyDown: (e: React.KeyboardEvent) => {
+          const step = ({ ArrowLeft: -3600, ArrowRight: 3600, PageDown: -6 * 3600, PageUp: 6 * 3600 } as Record<string, number>)[e.key]
+          if (step) onSeek(Math.max(t0, Math.min(t1, t + step)))
+          else if (e.key === 'Home') onSeek(t0)
+          else if (e.key === 'End') onSeek(t1)
+          else return
+          e.preventDefault()
+          e.stopPropagation()
+        },
+      }
+    : { role: 'img' }
+
   return (
     <div
       ref={box}
-      className="scrub"
-      role="slider"
-      tabIndex={0}
-      aria-label="回放进度"
-      aria-valuemin={t0}
-      aria-valuemax={t1}
-      aria-valuenow={Math.round(t)}
-      aria-valuetext={fmt(t)}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        onSeek(tAt(e.clientX))
-      }}
+      className={'scrub' + (onSeek ? '' : ' readonly')}
+      aria-label={onSeek ? '回放进度' : '已运行时段的占卡与事件'}
+      {...seekable}
       onPointerMove={(e) => {
         setHover(tAt(e.clientX))
-        if (e.buttons & 1) onSeek(tAt(e.clientX))
+        if (onSeek && e.buttons & 1) onSeek(tAt(e.clientX))
       }}
       onPointerLeave={() => setHover(null)}
-      onKeyDown={(e) => {
-        const step = { ArrowLeft: -3600, ArrowRight: 3600, PageDown: -6 * 3600, PageUp: 6 * 3600 }[e.key]
-        if (step) onSeek(Math.max(t0, Math.min(t1, t + step)))
-        else if (e.key === 'Home') onSeek(t0)
-        else if (e.key === 'End') onSeek(t1)
-        else return
-        e.preventDefault()
-        e.stopPropagation()
-      }}
     >
       <svg viewBox={`0 0 ${VW} ${VH}`} preserveAspectRatio="none" aria-hidden>
         {areas.map((a) => <path key={a.id} d={a.d} fill={`var(--g-${a.id})`} opacity={0.75} />)}
