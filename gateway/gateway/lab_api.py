@@ -16,8 +16,10 @@ from pathlib import Path
 from gpusim.config import list_scenarios, load_scenario
 from gpusim.experiments.runner import aggregate, run_experiment
 from gpusim.model.cluster import Cluster
+from gpusim.model.group import load_groups
 from gpusim.policy.registry import PRESETS
 from gpusim.sim.run import run_scenario
+from gpusim.workload.generator import parse_bursts
 
 from .config import LAB_DIR
 
@@ -27,13 +29,38 @@ MAX_RUNS = 600
 # ------------------------------------------------------------ 元信息
 
 
-def scenarios_meta() -> list[dict]:
-    out = []
-    for name in list_scenarios():
-        sc = load_scenario(name)["scenario"]
-        out.append({"name": name, "title": sc.get("title", name), "description": sc.get("description", ""),
-                    "duration_h": sc["duration_h"], "load": sc.get("load", 1.0)})
+def arrival_profile(cfg: dict) -> dict[str, list[float]]:
+    """各组逐小时的期望到达率（个/时），与 workload.generator 的采样强度同一公式：
+    rate_per_h × load × 昼夜曲线[小时] × 落在该小时中点的突发倍数"""
+    sc = cfg["scenario"]
+    bursts = parse_bursts(sc.get("events", []))
+    out: dict[str, list[float]] = {}
+    for g in load_groups(cfg["groups"]):
+        row = []
+        for h in range(int(sc["duration_h"])):
+            t = h * 3600 + 1800
+            factor = 1.0
+            for b in bursts:
+                if b.group == g.id and b.start <= t < b.end:
+                    factor *= b.factor
+            row.append(round(g.rate_per_h * sc.get("load", 1.0) * g.diurnal[h % 24] * factor, 3))
+        out[g.id] = row
     return out
+
+
+@lru_cache(maxsize=None)
+def _scenario_meta(name: str) -> dict:
+    cfg = load_scenario(name)
+    sc = cfg["scenario"]
+    # 事件去掉任务构成（mix），前端只画时间窗
+    events = [{k: v for k, v in e.items() if k != "mix"} for e in sc.get("events", [])]
+    return {"name": name, "title": sc.get("title", name), "description": sc.get("description", ""),
+            "duration_h": sc["duration_h"], "load": sc.get("load", 1.0), "events": events,
+            "arrivals": arrival_profile(cfg)}
+
+
+def scenarios_meta() -> list[dict]:
+    return [_scenario_meta(name) for name in list_scenarios()]
 
 
 def presets_meta() -> list[dict]:

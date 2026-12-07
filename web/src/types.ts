@@ -38,6 +38,19 @@ export interface ScenarioMeta {
   description: string
   duration_h: number
   load: number
+  /** 场景事件（突发、节点故障），不含任务构成 */
+  events?: ScenarioEvent[]
+  /** 各组逐小时的期望到达率（个/时），网关按生成器同一公式算出 */
+  arrivals?: Record<string, number[]>
+}
+
+export interface ScenarioEvent {
+  kind: 'burst' | 'node_down' | string
+  at_h: number
+  dur_h: number
+  group?: string
+  node?: string
+  factor?: number
 }
 
 export interface PresetMeta {

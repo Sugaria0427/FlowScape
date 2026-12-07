@@ -64,6 +64,17 @@ def test_meta_lists_scenarios_and_presets(client):
     assert all(len(g["diurnal"]) == 24 for g in d["cluster"]["groups"])
 
 
+def test_meta_scenario_arrivals_show_burst(client):
+    sc = {s["name"]: s for s in client.get("/api/meta").json()["scenarios"]}
+    flood = sc["nlp_flood"]
+    nlp = flood["arrivals"]["nlp"]
+    assert len(nlp) == flood["duration_h"]
+    # 第 9–15 小时到达率 ×8：与前一小时相比明显跳升
+    assert nlp[10] > 4 * nlp[8]
+    assert all("mix" not in e for e in flood["events"])
+    assert sc["node_failure"]["events"][0]["kind"] == "node_down"
+
+
 def test_ctl_rejects_bad_command(client):
     assert client.post("/api/ctl", json={"cmd": "STATUS; reboot"}).status_code == 400
 
