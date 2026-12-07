@@ -157,7 +157,7 @@ export class Stage {
 
   // ------------------------------------------------------------ 几何
   private get padT() {
-    return this.compact ? 14 : 36
+    return this.compact ? 34 : 36
   }
   private get nGroups() {
     return this.store.groups.length
