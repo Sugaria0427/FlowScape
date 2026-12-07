@@ -6,13 +6,14 @@ import type { ClusterStore } from '../store'
 import { clock } from '../theme'
 import { GpuStrip } from './viz/GpuStrip'
 import { SatBars } from './viz/SatBars'
+import { SevenSeg } from './viz/SevenSeg'
 import { Sparkline } from './viz/Sparkline'
 
 export function Clock({ t }: { t: number }) {
   const c = clock(t)
   return (
-    <div className="clock" aria-label={`仿真时间 第 ${c.day} 天 ${c.hhmm}`}>
-      <span className="hhmm">{c.hhmm}</span>
+    <div className="clock" role="img" aria-label={`仿真时间 第 ${c.day} 天 ${c.hhmm}`}>
+      <span className="vfd"><SevenSeg text={c.hhmm} /></span>
       <span className="day">第 {c.day} 天</span>
     </div>
   )
@@ -220,8 +221,10 @@ export function Legend() {
     [box(<rect x="2" y="2" width="10" height="10" rx="1.5" fill={c} fillOpacity={0.35} stroke={c} strokeWidth="1.5" />), '借卡，可被收回'],
     [box(<><rect x="2" y="2" width="10" height="10" rx="1.5" fill={c} fillOpacity={0.45} /><path d="M2 8 8 2M5 12l7-7" stroke="var(--bg)" strokeWidth="1.5" /></>), '启动中'],
     [box(<path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9" fill="none" stroke="var(--warning)" strokeWidth="1.8" />), '为大任务预留'],
-    [box(<><circle cx="7" cy="7" r="4" fill="var(--route)" /></>), '信号机亮：有排队'],
-    [box(<><circle cx="7" cy="7" r="4" fill="var(--critical)" /></>), '信号机红：队头等超 2 小时'],
+    [box(<><circle cx="7" cy="7" r="4" fill="var(--ink)" /></>), '队头灯亮：有排队'],
+    [box(<><circle cx="7" cy="7" r="4" fill="var(--critical)" /></>), '队头灯红：等超 2 小时'],
+    [box(<><circle cx="7" cy="7" r="3.5" fill="var(--run)" /></>), '托架灯绿：在跑'],
+    [box(<><circle cx="7" cy="7" r="3.5" fill="var(--uid)" /></>), '蓝灯：选中任务所在'],
   ]
   return (
     <div className="legend" aria-label="图例">

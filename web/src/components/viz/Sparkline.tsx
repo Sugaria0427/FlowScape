@@ -23,7 +23,7 @@ export function Sparkline({ points, width = 120, height = 30, label, zero = true
     <svg className="spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       <path d={`${d}L${x(t1).toFixed(1)},${height}L${x(t0).toFixed(1)},${height}Z`} fill="var(--ink)" opacity={0.07} />
       <path d={d} fill="none" stroke="var(--ink-2)" strokeWidth={1.5} strokeLinejoin="round" />
-      <circle cx={x(last[0])} cy={y(last[1])} r={3} fill="var(--route)" stroke="var(--bg-2)" strokeWidth={1.5} />
+      <circle cx={x(last[0])} cy={y(last[1])} r={3} fill="var(--uid)" stroke="var(--bg-2)" strokeWidth={1.5} />
     </svg>
   )
 }

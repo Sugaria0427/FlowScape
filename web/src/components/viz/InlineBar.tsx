@@ -11,7 +11,7 @@ export function InlineBar({ text, frac, best, color }: Props) {
     <span className={'ibar' + (best ? ' best' : '')}>
       <span className="ibar-t">{text}</span>
       <span className="ibar-track" aria-hidden>
-        <span style={{ width: `${Math.max(2, Math.min(1, frac) * 100)}%`, background: best ? 'var(--route)' : color ?? 'var(--ink-2)' }} />
+        <span style={{ width: `${Math.max(2, Math.min(1, frac) * 100)}%`, background: best ? 'var(--uid)' : color ?? 'var(--ink-2)' }} />
       </span>
     </span>
   )
