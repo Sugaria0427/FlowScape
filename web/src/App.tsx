@@ -26,19 +26,20 @@ export default function App() {
     <div className="shell">
       <nav className="nav" aria-label="主导航">
         <Link to="/" className="brand" aria-label="FlowScape 首页">
-          <b>FlowScape</b>
+          <b className="tape">FlowScape</b>
           <span>实验室显卡调度台</span>
         </Link>
-        <ol className="line">
+        <ul className="keys">
           {LINKS.map(([to, label]) => (
             <li key={to}>
               <NavLink to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
+                <i className="led" aria-hidden />
                 {label}
               </NavLink>
             </li>
           ))}
-        </ol>
-        <span className="spacer" />
+        </ul>
+        <span className="spacer vent" aria-hidden />
         <button className="btn ghost" onClick={toggleTheme} title={theme === 'dark' ? '亮色主题更适合投影仪' : '切回暗色主题'}>
           {theme === 'dark' ? '亮色' : '暗色'}
         </button>

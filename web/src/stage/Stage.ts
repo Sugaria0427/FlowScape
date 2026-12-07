@@ -1,12 +1,13 @@
 /**
- * 主舞台（PixiJS）：铁路信号楼隐喻
- *   左：课题组"车站"（轨道式配额计：已占 / 借入斜纹 / 保底刻度）
- *   中：每组一条双轨"股道"，排队任务像列车一样停靠，队头在右侧信号机处；
- *       信号机：暗 = 空队，白 = 有排队，红 = 队头已等超过 2 小时（饥饿告警）
- *   咽喉：各股道汇入一条干线，再分叉到机房各节点行
- *   右：机房，每台服务器一排卡槽；按占用它的课题组着色，MIG/MPS 切分，NVLink 域用托架标出
- * 动画：开工时任务沿真实轨道驶入卡位，身后亮起一段渐隐的"进路白光带"；被抢占闪红退回股道；
- *       完成化作粒子回到车站。选中任务时，它的整条进路常亮。
+ * 主舞台（PixiJS）：机柜前面板隐喻
+ *   左：课题组接口（组色插口 + 配额计：已占 / 借入斜纹 / 保底刻度）
+ *   中：每组一条凹下去的线槽，排队任务在槽里等，队头在右侧指示灯处；
+ *       指示灯：灭 = 空队，白 = 有排队，红 = 队头已等超过 2 小时（饥饿告警）
+ *   调度器：一台交换机，左侧每组一个输入口、右侧每个节点一个输出口；派活时对应端口灯闪一下
+ *   右：42U 机柜，立柱上标 U 位，每台服务器是一块带机架耳的面板，GPU 是凹槽式托架，
+ *       按占用它的课题组着色，MIG/MPS 切分，NVLink 桥接件标在托架下方
+ * 动画：开工时任务沿线缆经调度器驶入托架，线缆按组色亮起再渐隐；被抢占闪红退回线槽；
+ *       完成化作粒子回到接口。选中任务时，它经过的线缆按 UID 蓝常亮。
  */
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js'
 
@@ -21,15 +22,20 @@ const ST_X = 22
 const GAUGE_X = 58
 const GAUGE_W = 172
 const LANE_X0 = 262
-const LANE_HEAD = 700
-const SIGNAL_X = LANE_HEAD + 26
+const LANE_HEAD = 648
+const SIGNAL_X = 674
 const SLOT = 24
-const TRUNK_X = 816
-const TRUNK_W = 26
-const ROOM_X = 930
+const SW_X0 = 762
+const SW_X1 = 834
+const PORT_GAP = 24
+const ROOM_X = 896
 const ROOM_R = 1588
-const LABEL_W = 104
+const RAIL_W = 18
+const LABEL_W = 112
+const CELLS_X = ROOM_X + RAIL_W + LABEL_W
+const CELLS_R = ROOM_R - RAIL_W - 10
 const STARVE_S = 2 * 3600
+const U_PER_NODE = 4
 
 type Pt = { x: number; y: number }
 type Rect = { x: number; y: number; w: number; h: number }
@@ -86,6 +92,7 @@ export class Stage {
   private particles: Particle[] = []
   private pulses = new Map<string, number>()
   private nodeFlash = new Map<string, number>()
+  private portFlash = new Map<string, number>()
   private tokenPos = new Map<number, Pt>()
   private hitTokens: { id: number; x: number; y: number; r: number }[] = []
   private cellRects = new Map<string, Rect>()
@@ -182,10 +189,24 @@ export class Stage {
     const maxG = Math.max(...nodes.map((n) => n.gpus.length), 4)
     const rowH = Math.min(132, (this.H - this.padT - PAD_B) / Math.max(nodes.length, 1))
     const gap = 6
-    const cellW = (ROOM_R - ROOM_X - LABEL_W - (maxG - 1) * gap) / maxG
+    const cellW = (CELLS_R - CELLS_X - (maxG - 1) * gap) / maxG
     const cellH = Math.max(24, rowH - 30)
     const top = this.padT + (this.H - this.padT - PAD_B - rowH * nodes.length) / 2
     return { nodes, rowH, gap, cellW, cellH, top }
+  }
+  /** 调度器交换机：高度按端口数（课题组数与节点数取大）定 */
+  private swGeom() {
+    const n = Math.max(this.nGroups, this.nodes().length, 2)
+    const h = (n - 1) * PORT_GAP + 76
+    const top = this.midY - h / 2
+    const center = top + 44 + ((n - 1) * PORT_GAP) / 2
+    return { top, h, center }
+  }
+  private portInY(i: number) {
+    return this.swGeom().center + (i - (this.nGroups - 1) / 2) * PORT_GAP
+  }
+  private portOutY(ri: number) {
+    return this.swGeom().center + (ri - (this.nodes().length - 1) / 2) * PORT_GAP
   }
   private stationPt(gid: string): Pt {
     return { x: ST_X + 14, y: this.laneY(this.groupIndex(gid)) }
@@ -195,26 +216,27 @@ export class Stage {
     return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : { x: ROOM_X, y: this.midY }
   }
 
-  // ------------------------------------------------------------ 轨道路径（飞行动画与进路白光带共用）
+  // ------------------------------------------------------------ 线缆路径（飞行动画与选中高亮共用）
   private laneCurve(i: number): Pt[] {
     const y = this.laneY(i)
-    return bezPts({ x: SIGNAL_X, y }, { x: SIGNAL_X + 60, y }, { x: TRUNK_X - 50, y: this.midY }, { x: TRUNK_X, y: this.midY }, 22)
+    const py = this.portInY(i)
+    return bezPts({ x: SIGNAL_X, y }, { x: SIGNAL_X + 48, y }, { x: SW_X0 - 44, y: py }, { x: SW_X0, y: py }, 22)
   }
   private branchCurve(node: string): Pt[] {
     const row = this.nodeRows.get(node)
     const ry = row?.y ?? this.midY
-    const x0 = TRUNK_X + TRUNK_W
-    return bezPts({ x: x0, y: this.midY }, { x: x0 + 40, y: this.midY }, { x: ROOM_X - 44, y: ry }, { x: ROOM_X - 6, y: ry }, 18)
+    const py = this.portOutY(row?.idx ?? 0)
+    return bezPts({ x: SW_X1, y: py }, { x: SW_X1 + 30, y: py }, { x: ROOM_X - 30, y: ry }, { x: ROOM_X + RAIL_W, y: ry }, 18)
   }
-  /** 从股道上的位置经信号机、咽喉、干线、分叉驶到某张卡 */
+  /** 从线槽里的位置经指示灯、调度器、分支线缆驶到某张卡 */
   private routeTo(from: Pt, lane: number, gpu: string): Pt[] {
     const node = this.store.gpus.get(gpu)?.node ?? ''
     const c = this.cellCenter(gpu)
     const ry = this.nodeRows.get(node)?.y ?? c.y
-    return [from, ...this.laneCurve(lane), ...this.branchCurve(node), { x: ROOM_X + LABEL_W - 8, y: ry }, c]
+    return [from, ...this.laneCurve(lane), ...this.branchCurve(node), { x: CELLS_X - 8, y: ry }, c]
   }
 
-  // ------------------------------------------------------------ 静态层：股道、咽喉、机柜、文字
+  // ------------------------------------------------------------ 静态层：线槽、调度器、机柜、文字
   private buildStatic(): void {
     const p = this.pal
     const g = this.staticG
@@ -235,36 +257,36 @@ export class Stage {
     }
     if (!cm) {
       add(new Text({ text: '课题组', style: region })).position.set(ST_X, 10)
-      add(new Text({ text: '排队股道', style: region })).position.set(LANE_X0, 10)
+      add(new Text({ text: '排队', style: region })).position.set(LANE_X0 - 10, 10)
       const head = add(new Text({ text: '队头', style: region }))
       head.anchor.set(0.5, 0)
       head.position.set(SIGNAL_X, 10)
-      add(new Text({ text: '机房', style: region })).position.set(ROOM_X, 10)
+      add(new Text({ text: '机柜', style: region })).position.set(ROOM_X, 10)
     }
 
-    // 机房几何先算出来（咽喉分叉要用节点行的位置）
+    // 机柜几何先算出来（调度器的输出口要对齐节点行）
     const { nodes, rowH, gap, cellW, cellH, top } = this.rowGeom()
     nodes.forEach((n, ri) => {
       const y0 = top + ri * rowH
-      this.nodeRows.set(n.name, { idx: ri, y: y0 + 4 + cellH / 2, label: { x: ROOM_X, y: y0, w: LABEL_W, h: rowH - 8 } })
-      n.gpus.forEach((gg, ci) => this.cellRects.set(gg.id, { x: ROOM_X + LABEL_W + ci * (cellW + gap), y: y0 + 4, w: cellW, h: cellH }))
+      this.nodeRows.set(n.name, { idx: ri, y: y0 + 4 + cellH / 2, label: { x: ROOM_X + RAIL_W, y: y0, w: LABEL_W, h: rowH - 8 } })
+      n.gpus.forEach((gg, ci) => this.cellRects.set(gg.id, { x: CELLS_X + ci * (cellW + gap), y: y0 + 4, w: cellW, h: cellH }))
     })
 
-    // 股道：双轨 + 枕木 + 信号机柱
+    // 线槽 + 队头指示灯 + 组色线缆
     this.store.groups.forEach((grp, i) => {
       const y = this.laneY(i)
       const c = groupColor(p, grp.id)
-      for (let x = LANE_X0; x <= LANE_HEAD; x += SLOT) g.rect(x - 1, y - 7, 2, 14).fill({ color: p.rail2 })
-      g.moveTo(LANE_X0 - 8, y - 3.5).lineTo(SIGNAL_X, y - 3.5).stroke({ width: 1, color: p.rail })
-      g.moveTo(LANE_X0 - 8, y + 3.5).lineTo(SIGNAL_X, y + 3.5).stroke({ width: 1, color: p.rail })
-      // 信号机：柱 + 灯座（灯本身每帧画）
-      g.moveTo(SIGNAL_X, y - 7).lineTo(SIGNAL_X, y - 19).stroke({ width: 2, color: p.rail })
-      g.circle(SIGNAL_X, y - 23, 6.5).fill({ color: p.panel2 }).stroke({ width: 1, color: p.rail })
-      // 咽喉：股道汇入干线
-      const pts = this.laneCurve(i)
-      polyline(g, pts).stroke({ width: 1.5, color: p.rail })
-      // 车站：组色环 + 组名
-      g.circle(ST_X + 14, y, cm ? 7 : 9).stroke({ width: 3, color: c })
+      const dh = cm ? 20 : 24
+      g.roundRect(LANE_X0 - 12, y - dh / 2, SIGNAL_X - LANE_X0 + 4, dh, 4).fill({ color: p.well })
+      g.moveTo(LANE_X0 - 8, y + dh / 2 + 0.5).lineTo(SIGNAL_X - 12, y + dh / 2 + 0.5).stroke({ width: 1, color: p.hi, alpha: p.hiAlpha })
+      for (let x = LANE_X0; x <= LANE_HEAD; x += SLOT) g.rect(x - 0.5, y + dh / 2 - 4, 1, 3).fill({ color: p.rail2 })
+      polyline(g, this.laneCurve(i)).stroke({ width: 2, color: c, alpha: 0.5 })
+      // 指示灯灯座（灯本身每帧画）
+      g.circle(SIGNAL_X, y, 8).fill({ color: p.panel }).stroke({ width: 1, color: p.rail })
+      // 课题组接口：组色插口 + 组名
+      const sz = cm ? 12 : 14
+      g.roundRect(ST_X + 14 - sz / 2, y - sz / 2, sz, sz, 3).fill({ color: c })
+      g.circle(ST_X + 14, y, cm ? 2.5 : 3).fill({ color: p.well })
       const name = add(new Text({ text: grp.name, style: new TextStyle({ fontFamily: FONT, fontSize: cm ? 13 : 15, fill: p.ink, fontWeight: '700' }) }))
       name.position.set(GAUGE_X, y - (cm ? 20 : 24))
       const num = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 14 : 16, fill: p.ink2, fontWeight: '600' }) }))
@@ -275,36 +297,81 @@ export class Stage {
       sat.position.set(GAUGE_X, y + 8)
       this.satTexts.push(sat)
       const cnt = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 14 : 16, fill: p.ink, fontWeight: '600' }) }))
-      cnt.position.set(SIGNAL_X + 11, y - 32)
+      cnt.anchor.set(0.5, 1)
+      cnt.position.set(SIGNAL_X, y - 10)
       this.countTexts.push(cnt)
       this.stationRects.push({ id: grp.id, r: { x: ST_X, y: y - 26, w: GAUGE_X + GAUGE_W - ST_X, h: 44 } })
     })
-    // 干线
-    g.moveTo(TRUNK_X, this.midY).lineTo(TRUNK_X + TRUNK_W, this.midY).stroke({ width: 3, color: p.rail })
 
-    // 机柜
+    // 调度器交换机
+    const sw = this.swGeom()
+    nodes.forEach((n) => polyline(g, this.branchCurve(n.name)).stroke({ width: 2, color: p.rail }))
+    g.roundRect(SW_X0, sw.top, SW_X1 - SW_X0, sw.h, 4).fill({ color: p.panel }).stroke({ width: 1, color: p.rail })
+    g.moveTo(SW_X0 + 3, sw.top + 1.5).lineTo(SW_X1 - 3, sw.top + 1.5).stroke({ width: 1, color: p.hi, alpha: p.hiAlpha * 2 })
+    for (let x = SW_X0 + 10; x <= SW_X1 - 10; x += 6) g.rect(x, sw.top + sw.h - 12, 2, 6).fill({ color: p.well })
+    const swName = add(new Text({ text: '调度器', style: new TextStyle({ fontFamily: FONT, fontSize: 12, fill: p.ink2, fontWeight: '700' }) }))
+    swName.anchor.set(0.5, 0)
+    swName.position.set((SW_X0 + SW_X1) / 2, sw.top + 8)
+    const jack = (x: number, y: number) => g.roundRect(x - 5, y - 4, 10, 8, 1.5).fill({ color: p.well }).stroke({ width: 1, color: p.rail2 })
+    this.store.groups.forEach((_, i) => jack(SW_X0 + 9, this.portInY(i)))
+    nodes.forEach((_, ri) => jack(SW_X1 - 9, this.portOutY(ri)))
+
+    // 机柜立柱：左柱标 U 位，右柱打方孔
+    const rackTop = top - 8
+    const rackBot = top + rowH * nodes.length
+    const uH = rowH / U_PER_NODE
+    g.rect(ROOM_X, rackTop, RAIL_W, rackBot - rackTop).fill({ color: p.rail2 })
+    g.rect(ROOM_R - RAIL_W, rackTop, RAIL_W, rackBot - rackTop).fill({ color: p.rail2 })
+    const uTop = nodes.length * U_PER_NODE + 2
+    const uStyle = new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 9 : 10, fill: p.muted })
+    for (let u = 0; u < nodes.length * U_PER_NODE; u++) {
+      const yy = top + u * uH + uH / 2
+      g.rect(ROOM_R - RAIL_W / 2 - 2.5, yy - 2.5, 5, 5).fill({ color: p.well })
+      if (!cm || u % 2 === 0) {
+        const t = add(new Text({ text: String(uTop - u), style: uStyle }))
+        t.anchor.set(0.5, 0.5)
+        t.position.set(ROOM_X + RAIL_W / 2, yy)
+      }
+    }
+
+    // 服务器面板
     const models = this.store.cluster.models
     nodes.forEach((n, ri) => {
       const y0 = top + ri * rowH
-      polyline(g, this.branchCurve(n.name)).stroke({ width: 1.5, color: p.rail })
-      g.roundRect(ROOM_X, y0, ROOM_R - ROOM_X, rowH - 8, 6).fill({ color: p.bg2 })
-      g.rect(ROOM_X, y0, 3, rowH - 8).fill({ color: p.rail })
-      add(new Text({ text: n.name, style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 17 : 21, fill: p.ink, fontWeight: '700' }) })).position.set(ROOM_X + 14, y0 + 4)
+      const h = rowH - 8
+      const x0 = ROOM_X + RAIL_W
+      const x1 = ROOM_R - RAIL_W
+      // 机架耳：伸到立柱上，各两颗螺丝（左耳让出 U 位刻度，只画在右侧）
+      const ex = x1 - 2
+      g.roundRect(ex, y0, RAIL_W, h, 2).fill({ color: p.panel2 })
+      for (const sy of [y0 + 8, y0 + h - 8]) g.circle(ex + RAIL_W / 2, sy, 3).fill({ color: p.well }).stroke({ width: 1, color: p.rail })
+      g.rect(x0, y0, x1 - x0, h).fill({ color: p.panel })
+      g.moveTo(x0, y0 + 0.5).lineTo(x1, y0 + 0.5).stroke({ width: 1, color: p.hi, alpha: p.hiAlpha * 2 })
+      g.moveTo(x0, y0 + h - 0.5).lineTo(x1, y0 + h - 0.5).stroke({ width: 1, color: 0x000000, alpha: 0.25 })
+      add(new Text({ text: n.name, style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 17 : 21, fill: p.ink, fontWeight: '700' }) })).position.set(x0 + 12, y0 + 4)
       const m = models[n.model]
-      if (rowH > 50) add(new Text({ text: m ? `${n.model}` : n.model, style: small })).position.set(ROOM_X + 14, y0 + (cm ? 24 : 30))
-      // NVLink 域托架（实线）；没有 NVLink 的节点用虚线表示走 PCIe
+      if (rowH > 50) add(new Text({ text: m ? `${n.model}` : n.model, style: small })).position.set(x0 + 12, y0 + (cm ? 24 : 30))
+      // 空托架：凹槽 + 散热孔（占用时被组色面板盖住）
+      for (const gg of n.gpus) {
+        const r = this.cellRects.get(gg.id)!
+        const ih = r.h - 7
+        g.roundRect(r.x, r.y, r.w, ih, 2).fill({ color: p.well })
+        let row = 0
+        for (let yy = r.y + 7; yy < r.y + ih - 4; yy += 5, row++)
+          for (let xx = r.x + 7 + (row % 2 ? 3 : 0); xx < r.x + r.w - 5; xx += 6) g.circle(xx, yy, 1.1).fill({ color: p.rail2 })
+      }
+      // NVLink 桥接件（实线托架）；没有 NVLink 的节点用虚线表示走 PCIe
       const doms = new Map<string, number[]>()
       n.gpus.forEach((gg, ci) => gg.domain && doms.set(gg.domain, [...(doms.get(gg.domain) ?? []), ci]))
       const yb = y0 + 4 + cellH + 9
-      const xa0 = ROOM_X + LABEL_W
       for (const idxs of doms.values()) {
-        const xa = xa0 + Math.min(...idxs) * (cellW + gap)
-        const xb = xa0 + Math.max(...idxs) * (cellW + gap) + cellW
+        const xa = CELLS_X + Math.min(...idxs) * (cellW + gap)
+        const xb = CELLS_X + Math.max(...idxs) * (cellW + gap) + cellW
         g.moveTo(xa, yb - 3).lineTo(xa, yb).lineTo(xb, yb).lineTo(xb, yb - 3).stroke({ width: 1.5, color: p.rail })
       }
       if (!doms.size) {
-        const xb = xa0 + n.gpus.length * (cellW + gap) - gap
-        for (let x = xa0; x < xb; x += 8) g.moveTo(x, yb).lineTo(Math.min(x + 3, xb), yb).stroke({ width: 1.5, color: p.rail })
+        const xb = CELLS_X + n.gpus.length * (cellW + gap) - gap
+        for (let x = CELLS_X; x < xb; x += 8) g.moveTo(x, yb).lineTo(Math.min(x + 3, xb), yb).stroke({ width: 1.5, color: p.rail })
       }
     })
   }
@@ -328,6 +395,9 @@ export class Stage {
         const dur = this.compact ? 700 : 950
         e.gpus.forEach((gid, k) => this.flights.push(mkFlight(this.routeTo(from, lane, gid), c, j!, now + k * 40, dur, false, true)))
         this.tokenPos.delete(e.job)
+        // 任务经过调度器时，对应输入口 / 输出口的灯闪一下
+        this.portFlash.set('in:' + e.group, now + dur * 0.35)
+        for (const gid of e.gpus) this.portFlash.set('out:' + (this.store.gpus.get(gid)?.node ?? ''), now + dur * 0.5)
         break
       }
       case 'preempt':
@@ -387,10 +457,10 @@ export class Stage {
     const blink = 0.5 + 0.5 * Math.sin(now / 180)
     const sel = this.selected != null ? s.jobs.get(this.selected) : undefined
 
-    // ---- 选中任务的进路（常亮白光带）
+    // ---- 选中任务经过的线缆（UID 蓝常亮）
     if (sel) this.drawSelectedRoute(rg, sel)
 
-    // ---- 车站：轨道式配额计
+    // ---- 课题组接口：配额计
     const status = s.groupStatus()
     const maxQ = Math.max(8, ...status.map((x) => Math.max(x.entitled, x.held))) * 1.08
     const k = GAUGE_W / maxQ
@@ -420,12 +490,13 @@ export class Stage {
       const pt = this.pulses.get(gs.id)
       if (pt != null && now - pt < 600) {
         const kk = (now - pt) / 600
-        fx.circle(ST_X + 14, y, 9 + kk * 8).stroke({ width: 2, color: c, alpha: 1 - kk })
+        const d = 9 + kk * 8
+        fx.roundRect(ST_X + 14 - d, y - d, 2 * d, 2 * d, 4).stroke({ width: 2, color: c, alpha: 1 - kk })
       }
-      if (sel?.group === gs.id) g.circle(ST_X + 14, y, 14).stroke({ width: 2, color: p.route })
+      if (sel?.group === gs.id) g.roundRect(ST_X + 2, y - 12, 24, 24, 5).stroke({ width: 2, color: p.uid })
     })
 
-    // ---- 股道上的排队任务 + 信号机
+    // ---- 线槽里的排队任务 + 队头指示灯
     this.hitTokens = []
     const pend = s.pendingByGroup()
     const maxSlots = Math.floor((LANE_HEAD - LANE_X0) / SLOT)
@@ -435,12 +506,15 @@ export class Stage {
       const ct = this.countTexts[i]
       if (ct) ct.text = list.length ? String(list.length) : ''
       const headWait = list.length ? s.t - list[0].queueSince : 0
-      const lamp = !list.length ? p.rail : headWait > STARVE_S ? p.critical : p.route
-      g.circle(SIGNAL_X, y - 23, 4).fill({ color: lamp, alpha: list.length && headWait > STARVE_S ? 0.55 + 0.45 * blink : 1 })
+      const starving = list.length > 0 && headWait > STARVE_S
+      const lamp = !list.length ? p.well : starving ? p.critical : p.ink
+      const la = starving ? 0.55 + 0.45 * blink : 1
+      if (list.length) g.circle(SIGNAL_X, y, 8).fill({ color: lamp, alpha: 0.18 * la })
+      g.circle(SIGNAL_X, y, 4.5).fill({ color: lamp, alpha: la })
       if (list.length > maxSlots) {
         const more = list.length - maxSlots
         g.moveTo(LANE_X0 - 6, y).lineTo(LANE_X0 + 2, y - 5).lineTo(LANE_X0 + 2, y + 5).closePath().fill({ color: p.ink2 })
-        if (ct) ct.text = `${list.length}（${more} 个在站外）`
+        if (ct) ct.text = `${list.length}（${more} 个在槽外）`
       }
       list.slice(0, maxSlots).forEach((j, kk) => {
         const tx = LANE_HEAD - kk * SLOT
@@ -461,7 +535,19 @@ export class Stage {
       if (!j || j.status !== 'pending') this.tokenPos.delete(id)
     }
 
-    // ---- 机房
+    // ---- 调度器端口灯：任务经过时按组色 / 运行绿闪一下
+    const flash = (key: string) => {
+      const t0 = this.portFlash.get(key)
+      return t0 != null && now >= t0 && now - t0 < 450 ? 1 - (now - t0) / 450 : 0
+    }
+    s.groups.forEach((grp, i) => {
+      const a = flash('in:' + grp.id)
+      const y = this.portInY(i)
+      g.circle(SW_X0 + 22, y, 2.6).fill({ color: a > 0 ? groupColor(p, grp.id) : p.well })
+      if (a > 0) fx.circle(SW_X0 + 22, y, 6).fill({ color: groupColor(p, grp.id), alpha: 0.35 * a })
+    })
+
+    // ---- 机柜
     const { nodes, cellH, rowH, top } = this.rowGeom()
     nodes.forEach((n, ri) => {
       const down = n.gpus.every((gg) => s.gpus.get(gg.id)?.healthy === false)
@@ -470,11 +556,20 @@ export class Stage {
         const r = this.cellRects.get(gg.id)
         if (gv && r) this.drawCell(g, fx, gv, r, blink, now)
       }
-      if (down) {
-        const y0 = top + ri * rowH
-        g.roundRect(ROOM_X, y0, ROOM_R - ROOM_X, rowH - 8, 6).fill({ color: p.bg, alpha: 0.55 })
-        g.rect(ROOM_X, y0, 3, rowH - 8).fill({ color: p.critical })
-      }
+      const y0 = top + ri * rowH
+      if (down) g.rect(ROOM_X + RAIL_W, y0, ROOM_R - ROOM_X - 2 * RAIL_W, rowH - 8).fill({ color: p.bg, alpha: 0.55 })
+      // 面板指示灯：电源（绿 / 故障红）+ UID（选中任务在这台机器上时亮蓝）
+      const ly = y0 + rowH - 8 - 12
+      const lx = ROOM_X + RAIL_W + 16
+      const pwr = down ? p.critical : p.run
+      g.circle(lx, ly, 3).fill({ color: pwr, alpha: down ? 0.55 + 0.45 * blink : 1 })
+      const here = sel != null && sel.gpus.some((id) => s.gpus.get(id)?.node === n.name)
+      g.circle(lx + 12, ly, 3).fill({ color: here ? p.uid : p.well })
+      if (here) fx.circle(lx + 12, ly, 7).fill({ color: p.uid, alpha: 0.3 })
+      const oa = flash('out:' + n.name)
+      const oy = this.portOutY(ri)
+      g.circle(SW_X1 - 22, oy, 2.6).fill({ color: oa > 0 ? p.run : p.well })
+      if (oa > 0) fx.circle(SW_X1 - 22, oy, 6).fill({ color: p.run, alpha: 0.35 * oa })
       const nf = this.nodeFlash.get('node:' + n.name)
       if (nf != null && now - nf < 1500) {
         const r0 = this.cellRects.get(n.gpus[0].id)!
@@ -500,8 +595,8 @@ export class Stage {
       }
     }
 
-    // ---- 飞行中的任务：沿真实轨道行驶，身后亮起渐隐的进路白光带
-    // 白光带只给最近开工的两个任务画：倍速高时同时有几十趟，全画出来就乱了
+    // ---- 飞行中的任务：沿线缆行驶，身后的线缆按组色亮起再渐隐
+    // 只给最近开工的两个任务点亮线缆：倍速高时同时有几十趟，全画出来就乱了
     const calm = reduceMotion() || this.compact
     this.flights = this.flights.filter((f) => now - f.t0 < f.dur + 500)
     const lit = new Set(this.flights.filter((f) => !f.red).slice(-2))
@@ -513,7 +608,7 @@ export class Stage {
       const pos = along(f, e)
       if (!calm && lit.has(f)) {
         const fade = raw <= 1 ? 0.85 : 0.85 * (1 - (now - f.t0 - f.dur) / 500)
-        if (fade > 0) partial(rg, f, raw <= 1 ? e : 1).stroke({ width: 3, color: p.route, alpha: fade, cap: 'round', join: 'round' })
+        if (fade > 0) partial(rg, f, raw <= 1 ? e : 1).stroke({ width: 3, color: f.color, alpha: fade, cap: 'round', join: 'round' })
       }
       if (raw > 1) continue
       if (f.red) fx.circle(pos.x, pos.y, 12).fill({ color: p.critical, alpha: 0.35 })
@@ -534,12 +629,12 @@ export class Stage {
     }
   }
 
-  /** 选中任务：排队中的从它在股道的位置亮到干线；在卡上的从车站一路亮到它占的每张卡 */
+  /** 选中任务：排队中的从它在线槽的位置亮到调度器；在卡上的从接口一路亮到它占的每台机器 */
   private drawSelectedRoute(rg: Graphics, j: JobView): void {
     const p = this.pal
     const lane = this.groupIndex(j.group)
     const y = this.laneY(lane)
-    const style = { width: 3, color: p.route, alpha: 0.9, cap: 'round' as const, join: 'round' as const }
+    const style = { width: 3, color: p.uid, alpha: 0.9, cap: 'round' as const, join: 'round' as const }
     if (j.status === 'pending') {
       const pos = this.tokenPos.get(j.id) ?? { x: LANE_HEAD, y }
       polyline(rg, [pos, ...this.laneCurve(lane)]).stroke(style)
@@ -548,62 +643,83 @@ export class Stage {
     if (!j.gpus.length) return
     const start = { x: LANE_X0, y }
     polyline(rg, [start, ...this.laneCurve(lane)]).stroke(style)
-    rg.moveTo(TRUNK_X, this.midY).lineTo(TRUNK_X + TRUNK_W, this.midY).stroke(style)
     const seen = new Set<string>()
     for (const gid of j.gpus) {
       const node = this.store.gpus.get(gid)?.node
       if (!node || seen.has(node)) continue
       seen.add(node)
-      polyline(rg, this.branchCurve(node)).stroke(style)
+      const br = this.branchCurve(node)
+      rg.moveTo(SW_X0, this.portInY(lane)).lineTo(br[0].x, br[0].y).stroke({ ...style, width: 2, alpha: 0.6 })
+      polyline(rg, br).stroke(style)
     }
   }
 
+  /** 一张卡 = 一个托架：凹槽里插着组色面板（MIG/MPS 按份额切开），右上角状态灯，底部显存条 */
   private drawCell(g: Graphics, fx: Graphics, gv: GpuView, r: Rect, blink: number, now: number): void {
     const p = this.pal
     const s = this.store
+    const ih = r.h - 7
     if (!gv.healthy) {
-      g.roundRect(r.x, r.y, r.w, r.h, 3).fill({ color: p.critical, alpha: 0.12 }).stroke({ width: 1, color: p.critical, alpha: 0.6 })
-      g.moveTo(r.x + 8, r.y + r.h - 8).lineTo(r.x + r.w - 8, r.y + 8).stroke({ width: 2, color: p.critical, alpha: 0.8 })
+      g.roundRect(r.x, r.y, r.w, ih, 2).fill({ color: p.critical, alpha: 0.12 }).stroke({ width: 1, color: p.critical, alpha: 0.6 })
+      g.moveTo(r.x + 8, r.y + ih - 6).lineTo(r.x + r.w - 8, r.y + 6).stroke({ width: 2, color: p.critical, alpha: 0.8 })
       return
     }
-    const ih = r.h - 7
-    g.roundRect(r.x, r.y, r.w, ih, 3).fill({ color: p.bg }).stroke({ width: 1, color: p.rail })
     const total = gv.allocs.reduce((a, b) => a + (b.mode === 'exclusive' ? 1 : b.share), 0)
     const norm = Math.max(1, total)
-    let x = r.x
     const n = gv.allocs.length
+    const fx0 = r.x + 2
+    const fw = r.w - 4
+    let x = fx0
+    let led = gv.reservedFor != null ? p.warning : 0
     for (const a of gv.allocs) {
       const j = s.jobs.get(a.job)
       const frac = (a.mode === 'exclusive' ? 1 : a.share) / norm
-      const w = r.w * frac - (n > 1 ? 2 : 0)
+      const w = fw * frac - (n > 1 ? 2 : 0)
       const c = groupColor(p, a.group)
       const st = j?.status ?? 'running'
       const borrowed = j ? !j.guaranteed : false
+      const y = r.y + 2
+      const h = ih - 4
       if (borrowed) {
-        g.roundRect(x, r.y, w, ih, 3).fill({ color: c, alpha: 0.42 })
-        g.roundRect(x + 1, r.y + 1, w - 2, ih - 2, 2.5).stroke({ width: 2, color: c })
+        g.roundRect(x, y, w, h, 1.5).fill({ color: p.well })
+        g.roundRect(x, y, w, h, 1.5).fill({ color: c, alpha: 0.4 })
+        g.roundRect(x + 1, y + 1, w - 2, h - 2, 1.5).stroke({ width: 2, color: c })
       } else {
-        g.roundRect(x, r.y, w, ih, 3).fill({ color: c, alpha: st === 'starting' ? 0.5 : 1 })
+        g.roundRect(x, y, w, h, 1.5).fill({ color: c, alpha: st === 'starting' ? 0.5 : 1 })
+        // 面板把手：左侧一道竖向凹槽，像抽拉托架
+        if (w > 26) g.roundRect(x + 4, y + 5, 3, h - 10, 1.5).fill({ color: 0x000000, alpha: 0.22 })
       }
       if (st === 'starting') {
-        for (let kk = -ih; kk < w; kk += 8) {
+        for (let kk = -h; kk < w; kk += 8) {
           const xa = x + Math.max(0, kk)
-          const ya = r.y + Math.max(0, -kk)
-          const len = Math.min(w - Math.max(0, kk), ih - Math.max(0, -kk))
-          if (len > 0) g.moveTo(xa, ya + len).lineTo(xa + len, ya).stroke({ width: 1.5, color: p.bg, alpha: 0.55 })
+          const ya = y + Math.max(0, -kk)
+          const len = Math.min(w - Math.max(0, kk), h - Math.max(0, -kk))
+          if (len > 0) g.moveTo(xa, ya + len).lineTo(xa + len, ya).stroke({ width: 1.5, color: p.well, alpha: 0.55 })
         }
       }
-      if (st === 'ckpt') fx.roundRect(x + 2, r.y + 2, w - 4, 4, 2).fill({ color: p.route, alpha: 0.35 + 0.65 * blink })
-      if (st === 'preempting') fx.roundRect(x, r.y, w, ih, 3).stroke({ width: 3, color: p.critical, alpha: 0.4 + 0.6 * blink })
-      if (j && this.selected === j.id) fx.roundRect(x - 2, r.y - 2, w + 4, ih + 4, 4).stroke({ width: 2.5, color: p.route })
-      if (a.mode !== 'exclusive' && w > 18) g.circle(x + w - 6, r.y + 6, 2).fill({ color: p.bg, alpha: 0.85 })
+      if (st === 'ckpt') fx.roundRect(x + 2, y + 2, w - 4, 4, 2).fill({ color: p.ink, alpha: 0.35 + 0.65 * blink })
+      if (st === 'preempting') fx.roundRect(x, y, w, h, 2).stroke({ width: 3, color: p.critical, alpha: 0.4 + 0.6 * blink })
+      if (j && this.selected === j.id) fx.roundRect(x - 3, y - 3, w + 6, h + 6, 3).stroke({ width: 2.5, color: p.uid })
+      if (a.mode !== 'exclusive' && w > 18) g.circle(x + w - 6, y + h - 6, 2).fill({ color: p.well, alpha: 0.85 })
+      if (st === 'preempting') led = p.critical
+      else if (!led) led = p.run
       x += w + 2
     }
+    // 状态灯：灭 = 空闲，绿 = 在跑，琥珀 = 为大任务预留，红（闪）= 正在被抢占
+    const lx = r.x + r.w - 7
+    const ly = r.y + 7
+    const on = led !== 0
+    g.circle(lx, ly, 3.4).fill({ color: p.well })
+    if (on) {
+      const a = led === p.critical ? 0.45 + 0.55 * blink : 1
+      g.circle(lx, ly, 2.4).fill({ color: led, alpha: a })
+      fx.circle(lx, ly, 5.5).fill({ color: led, alpha: 0.28 * a })
+    } else g.circle(lx, ly, 2.2).fill({ color: p.rail2 })
     // 显存条
     const model = this.store.cluster.models[gv.model]
     const used = gv.allocs.reduce((acc, a) => acc + (s.jobs.get(a.job)?.mem ?? 0), 0)
     if (model) {
-      g.roundRect(r.x, r.y + r.h - 4, r.w, 3, 1.5).fill({ color: p.rail2 })
+      g.roundRect(r.x, r.y + r.h - 4, r.w, 3, 1.5).fill({ color: p.well })
       if (used > 0) g.roundRect(r.x, r.y + r.h - 4, r.w * Math.min(1, used / model.mem), 3, 1.5).fill({ color: p.ink2 })
     }
     if (gv.reservedFor != null) {
@@ -616,7 +732,7 @@ export class Stage {
       fx.moveTo(r.x + r.w - kk, b).lineTo(r.x + r.w, b).lineTo(r.x + r.w, b - kk).stroke({ width: 2.5, color: c })
     }
     const pf = this.nodeFlash.get('gpu:' + gv.id)
-    if (pf != null && now - pf < 900) fx.roundRect(r.x - 3, r.y - 3, r.w + 6, ih + 6, 5).stroke({ width: 3, color: p.critical, alpha: 1 - (now - pf) / 900 })
+    if (pf != null && now - pf < 900) fx.roundRect(r.x - 3, r.y - 3, r.w + 6, ih + 6, 4).stroke({ width: 3, color: p.critical, alpha: 1 - (now - pf) / 900 })
   }
 
   private drawToken(g: Graphics, j: JobView, x: number, y: number, alpha: number): void {
@@ -651,7 +767,7 @@ export class Stage {
       default:
         g.roundRect(x - r, y - r, 2 * r, 2 * r, 2).fill({ color: c, alpha })
     }
-    if (this.selected === j.id) g.circle(x, y, r + 7).stroke({ width: 2.5, color: p.route })
+    if (this.selected === j.id) g.circle(x, y, r + 7).stroke({ width: 2.5, color: p.uid })
   }
 
   // ------------------------------------------------------------ 交互

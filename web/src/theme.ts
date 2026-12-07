@@ -1,8 +1,8 @@
 /**
- * 设计令牌：信号楼联锁控制台风格（与 index.css 的 CSS 变量逐项对应）。
+ * 设计令牌：机柜前面板风格（与 index.css 的 CSS 变量逐项对应）。
  * 课题组颜色来自经 CVD 校验的分类色板（与论文出图同序：nlp, cv, sys, ug, conf, rl），深浅两套各自校验。
- * 红色只表示抢占/故障，琥珀色只表示预留/警告，从不用于区分课题组；
- * route（进路白光带）是唯一的强调色：选中、当前、领先。
+ * 指示灯分工：run 绿 = 运行，warning 琥珀 = 预留/警告，critical 红 = 抢占/故障，
+ * uid 蓝 = 服务器 UID 定位灯，只用于选中、当前、领先；从不用于区分课题组。
  */
 export type ThemeName = 'dark' | 'light'
 
@@ -11,50 +11,65 @@ export interface Palette {
   bg2: number
   panel: number
   panel2: number
+  well: number
   rail: number
   rail2: number
-  route: number
-  routeInk: number
+  hi: number
+  hiAlpha: number
+  uid: number
+  run: number
   ink: number
   ink2: number
   muted: number
   groups: number[]
   critical: number
   warning: number
+  glass: number
+  vfd: number
 }
 
 export const PALETTES: Record<ThemeName, Palette> = {
   dark: {
-    bg: 0x18211f,
-    bg2: 0x1c2624,
-    panel: 0x202b28,
-    panel2: 0x283532,
-    rail: 0x3a4945,
-    rail2: 0x2b3834,
-    route: 0xe9f0ea,
-    routeInk: 0x18211f,
-    ink: 0xeef2ee,
-    ink2: 0xa2b0aa,
-    muted: 0x6d7c76,
+    bg: 0x232528,
+    bg2: 0x1e2023,
+    panel: 0x2c2f33,
+    panel2: 0x33373c,
+    well: 0x17191b,
+    rail: 0x43474d,
+    rail2: 0x34383d,
+    hi: 0xffffff,
+    hiAlpha: 0.07,
+    uid: 0x4d9bff,
+    run: 0x46d17a,
+    ink: 0xe9e6df,
+    ink2: 0xa19e97,
+    muted: 0x6e6c68,
     groups: [0x3987e5, 0xd95926, 0x199e70, 0xc98500, 0xd55181, 0x008300],
-    critical: 0xe5484d,
-    warning: 0xf5b53a,
+    critical: 0xec4a3f,
+    warning: 0xf2a93b,
+    glass: 0x0e1211,
+    vfd: 0x8ef0d0,
   },
   light: {
-    bg: 0xe6ebe6,
-    bg2: 0xdde3dd,
-    panel: 0xf6f8f5,
-    panel2: 0xecf0eb,
-    rail: 0xc2cbc6,
-    rail2: 0xd3dad5,
-    route: 0x1c2624,
-    routeInk: 0xf6f8f5,
-    ink: 0x141c1a,
-    ink2: 0x4a5854,
-    muted: 0x7c8984,
+    bg: 0xd6d7d8,
+    bg2: 0xcdcfd1,
+    panel: 0xe6e7e8,
+    panel2: 0xeff0f0,
+    well: 0xc3c5c8,
+    rail: 0xa3a7ac,
+    rail2: 0xb9bcc0,
+    hi: 0xffffff,
+    hiAlpha: 0.7,
+    uid: 0x1f6fe0,
+    run: 0x1f9d4f,
+    ink: 0x1c1e21,
+    ink2: 0x4d5055,
+    muted: 0x7d8085,
     groups: [0x2a78d6, 0xeb6834, 0x1baf7a, 0xeda100, 0xe87ba4, 0x008300],
-    critical: 0xc8322f,
-    warning: 0xb57a00,
+    critical: 0xcc3226,
+    warning: 0xb87400,
+    glass: 0x0e1211,
+    vfd: 0x8ef0d0,
   },
 }
 
