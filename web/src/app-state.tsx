@@ -23,18 +23,24 @@ interface AppCtx {
 
 const Ctx = createContext<AppCtx>({ theme: 'dark', palette: PALETTES.dark, toggleTheme: () => {} })
 
+/** 同步写 <html data-theme>：图表在渲染期间读 CSS 变量，必须先于状态更新切换，否则会读到上一个主题的颜色 */
+function applyTheme(t: ThemeName): ThemeName {
+  document.documentElement.dataset.theme = t
+  return t
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<ThemeName>(loadTheme)
+  const [theme, setTheme] = useState<ThemeName>(() => applyTheme(loadTheme()))
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
     try {
       localStorage.setItem('flowscape-theme', theme)
     } catch {
       /* 隐私模式等场景无法持久化，不影响使用 */
     }
   }, [theme])
+  const toggleTheme = () => setTheme(applyTheme(theme === 'dark' ? 'light' : 'dark'))
   return (
-    <Ctx.Provider value={{ theme, palette: PALETTES[theme], toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }}>
+    <Ctx.Provider value={{ theme, palette: PALETTES[theme], toggleTheme }}>
       {children}
     </Ctx.Provider>
   )

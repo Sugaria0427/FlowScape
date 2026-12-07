@@ -208,6 +208,7 @@ function Score({ a, b, rows, tick, done }: { a: Side; b: Side; rows: Row[]; tick
 
 /** 两边排队任务数随时间变化：同一量纲共用一条 y 轴，线尾直接标策略名 */
 function QueueRace({ a, b, tick }: { a: Side; b: Side; tick: number }) {
+  const { theme } = useApp() // 主题变化时按新的 CSS 变量重算配色
   const option = useMemo(() => {
     const base = baseOption()
     const ink = cssVar('--ink')
@@ -229,7 +230,7 @@ function QueueRace({ a, b, tick }: { a: Side; b: Side; tick: number }) {
     }
     // tick 触发重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [a, b, Math.floor(tick / 6)])
+  }, [a, b, Math.floor(tick / 6), theme])
   return (
     <section className="race">
       <h3>排队任务数</h3>

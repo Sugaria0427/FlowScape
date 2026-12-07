@@ -1,7 +1,7 @@
 /** 公平性：各组配额满足率与 slowdown 点图、汇总表、各策略占卡小多图、vruntime 赛跑 */
 import { useMemo, useState } from 'react'
 
-import { useMeta, useReplays } from '../app-state'
+import { useApp, useMeta, useReplays } from '../app-state'
 import { Chart, baseOption, cssVar, dotPlotOption, groupCss, isOurs, policyColor, shortLabel } from '../charts'
 import { Chip } from '../components/viz/Chip'
 import { InlineBar } from '../components/viz/InlineBar'
@@ -66,6 +66,7 @@ export function GroupKey({ groups }: { groups: Meta['cluster']['groups'] }) {
 }
 
 function FairCharts({ data, meta, scenario }: { data: Replay[]; meta: Meta; scenario: string }) {
+  const { theme } = useApp() // 主题变化时按新的 CSS 变量重算配色
   const groups = data[0].cluster.groups
   const label = (p: string) => shortLabel(meta.presets.find((x) => x.name === p)?.label ?? p)
   const total = data[0].cluster.total_gpus
@@ -126,7 +127,7 @@ function FairCharts({ data, meta, scenario }: { data: Replay[]; meta: Meta; scen
     }
     return { sat, slow, timeline, race }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, groups])
+  }, [data, groups, theme])
 
   const rows: [string, string, boolean, (v: number) => string][] = [
     ['最吃亏组的配额满足率', 'min_group_satisfaction', true, (v) => `${(v * 100).toFixed(1)}%`],

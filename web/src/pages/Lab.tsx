@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { api, type LabJob } from '../api'
-import { useMeta } from '../app-state'
+import { useApp, useMeta } from '../app-state'
 import { Chart, baseOption, cellSeries, cssVar, exportChart, isOurs, policyColor, policySymbol, seqRamp, shortLabel } from '../charts'
 import { Chip } from '../components/viz/Chip'
 import { InlineBar } from '../components/viz/InlineBar'
@@ -147,6 +147,7 @@ const val = (r: Row, m: string) => (r[m] as { mean: number; std: number }) ?? { 
 
 function Results({ job, meta, metric, setMetric }: { job: LabJob; meta: Meta; metric: string; setMetric: (m: string) => void }) {
   const table = job.table!
+  const { theme } = useApp() // 主题变化时按新的 CSS 变量重算配色
   const scenarios = useMemo(() => [...new Set(table.map((r) => r.scenario))], [table])
   const policies = job.spec.policies
   const [label, higher] = METRICS.find((m) => m[0] === metric)!.slice(1) as [string, boolean]
@@ -193,7 +194,7 @@ function Results({ job, meta, metric, setMetric }: { job: LabJob; meta: Meta; me
       series: [cellSeries(data, 18)],
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ranks, scenarios, policies])
+  }, [ranks, scenarios, policies, theme])
 
   const dots = useMemo(() => {
     const base = baseOption()
@@ -260,7 +261,7 @@ function Results({ job, meta, metric, setMetric }: { job: LabJob; meta: Meta; me
       ]),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table, scenarios, policies, metric, label, sweep, ranks])
+  }, [table, scenarios, policies, metric, label, sweep, ranks, theme])
 
   const main = policies.find((p) => p === 'hcfs') ?? policies.find(isOurs)
   const wins = main ? scenarios.filter((s) => ranks.get(s)?.get(main) === 1).length : 0

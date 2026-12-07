@@ -1,7 +1,7 @@
 /** 集群与课题组：机架图、配额构成、每组画像、提交节奏热力图 */
 import { useMemo, useState } from 'react'
 
-import { useMeta } from '../app-state'
+import { useApp, useMeta } from '../app-state'
 import { Chart, baseOption, cellSeries, cssVar, groupCss, mix } from '../charts'
 import { TYPE_LABEL } from '../theme'
 import type { ClusterMeta } from '../types'
@@ -13,6 +13,7 @@ const TYPE_TONE = ['#b7d3f6', '#86b6ef', '#5598e7', '#256abf', '#104281'] // 同
 export function ClusterPage() {
   const [scenario, setScenario] = useState('baseline_day')
   const [asTable, setAsTable] = useState(false)
+  const { theme } = useApp() // 主题变化时按新的 CSS 变量重算配色
   const { meta, error } = useMeta(scenario)
   const c = meta?.cluster
 
@@ -38,7 +39,7 @@ export function ClusterPage() {
       },
       series: [cellSeries(data)],
     }
-  }, [c])
+  }, [c, theme])
 
   if (error) return <GatewayDown error={error} />
   if (!meta || !c) return <div className="page-body"><p className="state">正在读取集群配置</p></div>

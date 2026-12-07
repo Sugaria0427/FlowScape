@@ -1,12 +1,13 @@
 /** 指挥中心的周边部件：状态牌、解说字幕、底部小图、导演弹层、图例 */
 import { useMemo, useState } from 'react'
 
+import { useApp } from '../app-state'
 import { Chart, baseOption, cssVar, groupCss } from '../charts'
 import type { ClusterStore } from '../store'
 import { clock } from '../theme'
 import { GpuStrip } from './viz/GpuStrip'
-import { SatBars } from './viz/SatBars'
 import { SevenSeg } from './viz/SevenSeg'
+import { SatBars } from './viz/SatBars'
 import { Sparkline } from './viz/Sparkline'
 
 export function Clock({ t }: { t: number }) {
@@ -107,6 +108,7 @@ export function Ticker({ store, onPick }: { store: ClusterStore; onPick: (id: nu
 
 /** 底部小图：上 = 各组占卡堆叠（虚线为全集群卡数），下 = 排队任务数；共用时间轴，不做双 y 轴 */
 export function MiniCharts({ store, version }: { store: ClusterStore; version: number }) {
+  const { theme } = useApp() // 主题变化时按新的 CSS 变量重算配色
   const option = useMemo(() => {
     const ts = store.series.slice(-480)
     const base = baseOption()
@@ -156,7 +158,7 @@ export function MiniCharts({ store, version }: { store: ClusterStore; version: n
     }
     // version 触发重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, Math.floor(version / 20)])
+  }, [store, Math.floor(version / 20), theme])
   return (
     <section className="minis" aria-label="各课题组占卡与排队走势">
       <h3>占卡与排队<span className="muted">虚线为全集群 {store.gpus.size} 卡</span></h3>
