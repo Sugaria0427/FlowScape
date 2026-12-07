@@ -10,9 +10,10 @@ interface Props {
   onReplay: (scenario: string, policies: string[]) => void
   title: string
   lead: string
+  pending?: string
 }
 
-export function Launch({ meta, duel, onReplay, title, lead }: Props) {
+export function Launch({ meta, duel, onReplay, title, lead, pending }: Props) {
   const [scenario, setScenario] = useState('nlp_flood')
   const [p1, setP1] = useState('hcfs')
   const [p2, setP2] = useState('stride')
@@ -72,6 +73,7 @@ export function Launch({ meta, duel, onReplay, title, lead }: Props) {
         实时仿真会拉起 flowscaped 守护进程：每个课题组一个生成器进程，经消息队列把任务交给调度引擎，
         画面数据来自共享内存。离线回放直接在网关里跑完整场景，不需要守护进程，适合在没有 Linux 环境时演示。
       </p>
+      {pending && <p className="state">{pending}</p>}
       {err && <p className="error">{err}</p>}
     </div>
   )
