@@ -176,17 +176,17 @@ select:hover, input:hover { border-color: var(--ink-2); }
 }
 
 /* ================================================================ 分析页模板 */
-.pad, .page-body { padding: 28px 32px 72px; max-width: 1400px; margin: 0 auto; }
+.page-body { padding: 28px 32px 72px; max-width: 1400px; margin: 0 auto; }
 .page-head { display: grid; gap: 8px; margin-bottom: 22px; }
-.page-head h1, .pad h1 { font-size: var(--fs-2xl); letter-spacing: 0.5px; }
-.page-head p, .pad p.lead { color: var(--ink-2); margin: 0; max-width: 62ch; line-height: 1.75; }
+.page-head h1 { font-size: var(--fs-2xl); letter-spacing: 0.5px; }
+.page-head p { color: var(--ink-2); margin: 0; max-width: 62ch; line-height: 1.75; }
 .controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 22px; margin-bottom: 8px; }
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > .lbl { font-size: var(--fs-xs); color: var(--ink-2); }
 .section { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--rail); min-width: 0; }
 .section > header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .section h2 { font-size: var(--fs-lg); }
-.section .sub, .panel .sub { color: var(--ink-2); font-size: var(--fs-sm); margin: 2px 0 10px; }
+.section .sub { color: var(--ink-2); font-size: var(--fs-sm); margin: 2px 0 10px; }
 .finding { font-size: var(--fs-xl); line-height: 1.55; font-weight: 500; max-width: 46ch; margin: 18px 0 0; text-wrap: pretty; }
 .finding b { font-family: var(--num); font-size: 1.3em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 0 36px; }
@@ -213,18 +213,9 @@ select:hover, input:hover { border-color: var(--ink-2); }
 .th-pol { font-size: var(--fs-xs); }
 .chart.mini-chart { height: 190px; }
 
-/* 兼容：旧页面的卡片与双列（逐页替换为 .section / .cols） */
-.panel { background: var(--panel); border: 1px solid var(--rail-2); border-radius: 8px; padding: 14px 16px; min-width: 0; }
-.panel h3 { font-size: var(--fs-lg); }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; }
-.chart { width: 100%; height: 100%; }
-.panel .chart { height: 300px; }
-.panel.tall .chart { height: 420px; }
-.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-.checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.checks label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
 .progress { height: 6px; background: var(--rail); border-radius: 3px; overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--route); }
+.chart { width: 100%; height: 100%; }
 
 /* ================================================================ 表格 */
 table.data { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
@@ -328,10 +319,6 @@ table.data tbody tr:hover td { background: var(--bg-2); }
 .keyhelp dd { margin: 0; }
 code { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 0.92em; background: var(--bg-2); border: 1px solid var(--rail-2); border-radius: 3px; padding: 0 4px; }
 
-/* 回放控制（对决页旧结构仍在用，第 7 步移除） */
-.replaybar { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 260px; }
-.replaybar input[type="range"] { flex: 1; accent-color: var(--route); }
-
 @media (max-width: 1280px) {
   .board { grid-template-columns: auto repeat(3, auto); }
   .board-minor { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--rail-2); grid-template-columns: repeat(4, auto); justify-content: start; padding: 8px 20px; }
@@ -390,7 +377,6 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 .launch-row .field { flex: 1; min-width: 150px; }
 .launch-row select { width: 100%; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.form { display: grid; grid-template-columns: 120px 1fr; gap: 12px 16px; align-items: center; }
 @media (max-width: 980px) { .launch { grid-template-columns: 1fr; gap: 32px; padding: 28px 16px 56px; } .launch-hero h1 { font-size: var(--fs-3xl); } }
 
 /* ================================================================ 对决 */
@@ -460,8 +446,8 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 @media (max-width: 900px) {
   .nav { gap: 14px; overflow-x: auto; }
   .line li { flex-basis: 84px; }
-  .pad, .page-body { padding: 20px 16px 56px; }
-  .cols, .grid2 { grid-template-columns: 1fr; }
+  .page-body { padding: 20px 16px 56px; }
+  .cols { grid-template-columns: 1fr; }
   .live { grid-template-rows: auto auto auto auto; min-height: 0; height: auto; }
   .board { grid-template-columns: 1fr; }
   .board-minor { grid-template-columns: repeat(4, auto); justify-content: start; }
