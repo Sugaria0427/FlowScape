@@ -476,16 +476,23 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 .slots { display: grid; grid-auto-flow: column; grid-auto-columns: 54px; gap: 6px; justify-content: start; }
 .slot { height: 30px; border-radius: 2px; box-shadow: 0 0 0 2px var(--well), inset 3px 0 0 rgba(0, 0, 0, 0.18); }
 .brackets { width: 100%; height: 8px; }
-.rack-spec { display: grid; grid-template-columns: repeat(4, auto); gap: 0 22px; margin: 0; }
+/* 四列定宽：各节点的规格上下对齐成一张表 */
+.rack-spec { display: grid; grid-template-columns: 48px 48px 84px 88px; gap: 0 18px; margin: 0; }
 .rack-spec div { display: grid; }
 .rack-spec dt { font-size: var(--fs-xs); color: var(--ink-2); }
 .rack-spec dd { margin: 0; font-size: var(--fs-md); }
 .rack-spec dd.num { font-size: 18px; font-weight: 600; }
 .sharebar { display: flex; gap: 2px; height: 58px; border-radius: 6px; overflow: hidden; }
-.sharebar span { display: grid; align-content: center; padding: 0 10px; min-width: 0; color: #fff; overflow: hidden; white-space: nowrap; }
-.sharebar b { font-size: var(--fs-sm); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); overflow: hidden; text-overflow: ellipsis; }
-.sharebar em { font-style: normal; font-size: 20px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+.sharebar span { display: grid; align-content: center; padding: 0 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+/* 文字颜色按色块亮度取：浅色块（亮色主题的琥珀、粉）上用深墨色 */
+.sharebar .on-dark { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+.sharebar .on-light { color: #1c1e21; }
+.sharebar b { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
+.sharebar em { font-style: normal; font-size: 20px; font-weight: 700; }
 .sharebar small { font-size: 11px; font-weight: 400; }
+.speed-key { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); color: var(--ink-2); }
+.speed-key i { width: 16px; height: 12px; border-radius: 2px; border: 1px solid var(--rail); }
+.speed-key em { font-style: normal; font-size: 15px; margin: 0 3px; }
 .type-key { display: flex; gap: 6px 16px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 12px; font-size: var(--fs-xs); color: var(--ink-2); }
 .type-key li { display: inline-flex; align-items: center; gap: 6px; }
 .type-key i { width: 14px; height: 9px; border-radius: 2px; }

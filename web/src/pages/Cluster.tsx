@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 
 import { useApp, useMeta } from '../app-state'
-import { Chart, baseOption, cellSeries, cssVar, groupCss, mix } from '../charts'
+import { Chart, baseOption, cellSeries, cssVar, groupCss, inkOn, mix } from '../charts'
 import { TYPE_LABEL } from '../theme'
 import type { ClusterMeta } from '../types'
 import { GatewayDown } from './Live'
@@ -65,7 +65,8 @@ export function ClusterPage() {
       <section className="section">
         <header>
           <h2>机房</h2>
-          <span className="sub">每个方块是一张卡，颜色越深算力越强；托架线框住同一个 NVLink 域，虚线表示卡间只能走 PCIe。</span>
+          <span className="sub">每个方块是一张卡，与底色反差越大算力越强；托架线框住同一个 NVLink 域，虚线表示卡间只能走 PCIe。</span>
+          <SpeedKey c={c} />
           <button className="btn ghost" style={{ marginLeft: 'auto' }} onClick={() => setAsTable((x) => !x)}>{asTable ? '看机架图' : '看表格'}</button>
         </header>
         {asTable ? <NodeTable c={c} /> : <Racks c={c} />}
@@ -75,8 +76,8 @@ export function ClusterPage() {
         <header><h2>保底配额怎么分</h2><span className="sub">按出资比例；某组闲着时，它的份额可以借给别人，但主人回来就要还。</span></header>
         <div className="sharebar" role="img" aria-label="各组保底配额占比">
           {c.groups.map((g) => (
-            <span key={g.id} style={{ flexGrow: g.share, background: `var(--g-${g.id})` }} title={`${g.name} ${(g.share * 100).toFixed(0)}%`}>
-              <b>{g.name}</b><em className="num">{(g.share * 100).toFixed(0)}%<small>，约 {(g.share * c.total_gpus).toFixed(1)} 卡</small></em>
+            <span key={g.id} className={inkOn(groupCss(g.id)) === '#ffffff' ? 'on-dark' : 'on-light'} style={{ flexGrow: g.share, background: `var(--g-${g.id})` }} title={`${g.name} ${(g.share * 100).toFixed(0)}%`}>
+              <b>{g.name}</b><em className="num">{(g.share * 100).toFixed(0)}%<small>，约 {+(g.share * c.total_gpus).toFixed(1)} 卡</small></em>
             </span>
           ))}
         </div>
@@ -120,11 +121,29 @@ export function ClusterPage() {
 }
 
 /** 机架图：每台节点一行，每张卡一个方块；颜色按相对算力走单色顺序色阶 */
-function Racks({ c }: { c: ClusterMeta }) {
+/** 卡的灰阶：从底色向墨色混合，算力越强越接近墨色；暗色主题下就是越亮，亮色主题下越深 */
+function speedTone(c: ClusterMeta): { lo: number; hi: number; tone: (s: number) => string } {
   const speeds = Object.values(c.models).map((m) => m.speed)
   const lo = Math.min(...speeds)
   const hi = Math.max(...speeds)
-  const tone = (s: number) => `color-mix(in srgb, var(--ink) ${Math.round(22 + 70 * ((s - lo) / Math.max(1e-9, hi - lo)))}%, var(--bg))`
+  return { lo, hi, tone: (s: number) => `color-mix(in srgb, var(--ink) ${Math.round(22 + 70 * ((s - lo) / Math.max(1e-9, hi - lo)))}%, var(--bg))` }
+}
+
+/** 图注旁的算力色阶：实际出现的几档算力各一格 */
+function SpeedKey({ c }: { c: ClusterMeta }) {
+  const { tone } = speedTone(c)
+  const speeds = [...new Set(Object.values(c.models).map((m) => m.speed))].sort((a, b) => a - b)
+  return (
+    <span className="speed-key" aria-label={`算力色阶 ×${speeds[0]} 到 ×${speeds[speeds.length - 1]}`}>
+      <em className="num">×{speeds[0]}</em>
+      {speeds.map((s) => <i key={s} style={{ background: tone(s) }} title={`×${s}`} />)}
+      <em className="num">×{speeds[speeds.length - 1]}</em>
+    </span>
+  )
+}
+
+function Racks({ c }: { c: ClusterMeta }) {
+  const { tone } = speedTone(c)
   return (
     <div className="racks">
       {c.nodes.map((n) => {
