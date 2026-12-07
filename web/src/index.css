@@ -327,3 +327,38 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
   .form .desc { grid-column: 1; }
   .drawer { width: 100%; }
 }
+
+/* ================================================================ 小型可视化部件 */
+.spark, .gpustrip, .satbars { display: block; overflow: visible; }
+.scrub { position: relative; height: 44px; flex: 1; min-width: 200px; cursor: pointer; touch-action: none; border-radius: 4px; background: var(--bg-2); }
+.scrub svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scrub:focus-visible { outline-offset: 3px; }
+.scrub-head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--route); pointer-events: none; }
+.scrub-head::before { content: ""; position: absolute; top: -3px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--route); box-shadow: 0 0 0 2px var(--bg); }
+.scrub-day { position: absolute; bottom: 2px; margin-left: 4px; font-size: 11px; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
+.scrub-tip {
+  position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); white-space: nowrap; pointer-events: none; z-index: 5;
+  background: var(--panel); border: 1px solid var(--rail); border-radius: 4px; padding: 3px 8px; font-size: var(--fs-xs); box-shadow: var(--shadow);
+}
+.scrub-tip em { font-style: normal; color: var(--critical); }
+
+.tug { display: grid; grid-template-columns: 1fr minmax(80px, 1.3fr) 1fr; align-items: center; gap: 2px 10px; padding: 7px 0; }
+.tug-l { grid-column: 1 / -1; text-align: center; font-size: var(--fs-xs); color: var(--ink-2); }
+.tug-a, .tug-b { font-size: 24px; font-weight: 600; line-height: 1.1; }
+.tug-a { text-align: right; }
+.tug-b { text-align: left; }
+.tug .win { color: var(--ink); font-weight: 700; }
+.tug .lose { color: var(--muted); }
+.tug-bar { display: grid; grid-template-columns: 1fr 1fr; height: 8px; position: relative; }
+.tug-bar::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--ink-2); }
+.tug-bar .half { display: flex; background: var(--rail-2); }
+.tug-bar .left { justify-content: flex-end; border-radius: 4px 0 0 4px; }
+.tug-bar .right { justify-content: flex-start; border-radius: 0 4px 4px 0; }
+.tug-bar b { display: block; height: 100%; background: var(--route); }
+.tug-bar .left b { border-radius: 4px 0 0 4px; }
+.tug-bar .right b { border-radius: 0 4px 4px 0; }
+
+.ibar { display: inline-grid; gap: 3px; min-width: 64px; justify-items: end; }
+.ibar-track { display: block; width: 100%; height: 3px; background: var(--rail-2); border-radius: 2px; overflow: hidden; }
+.ibar-track span { display: block; height: 100%; border-radius: 2px; }
+.ibar.best .ibar-t { font-weight: 700; }
