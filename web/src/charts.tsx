@@ -123,6 +123,32 @@ export function seqRamp(color = cssVar('--ink'), from = 0.12): (t: number) => st
   return (t: number) => mix(bg, color, from + (1 - from) * Math.max(0, Math.min(1, t)))
 }
 
+/**
+ * 热力格子：每格自带颜色的 custom series（ECharts 的 heatmap 必须配 visualMap，逐格配色会被覆盖）。
+ * data 每项：{ value: [x, y, ...], itemStyle: { color }, label?: 文字, labelColor? }
+ */
+export function cellSeries(data: { value: (number | string)[]; itemStyle: { color: string }; label?: string; labelColor?: string }[], fontSize = 16): object {
+  return {
+    type: 'custom',
+    data,
+    encode: { x: 0, y: 1 },
+    renderItem: (params: { dataIndex: number }, api: { value: (i: number) => number; coord: (p: number[]) => number[]; size: (p: number[]) => number[] }) => {
+      const d = data[params.dataIndex]
+      const c = api.coord([api.value(0), api.value(1)])
+      const s = api.size([1, 1])
+      const w = s[0] - 4
+      const h = s[1] - 4
+      return {
+        type: 'group',
+        children: [
+          { type: 'rect', shape: { x: c[0] - w / 2, y: c[1] - h / 2, width: w, height: h, r: 4 }, style: { fill: d.itemStyle.color } },
+          ...(d.label ? [{ type: 'text', style: { x: c[0], y: c[1], text: d.label, fill: d.labelColor ?? cssVar('--ink'), align: 'center', verticalAlign: 'middle', font: `600 ${fontSize}px ${cssVar('--num')}` } }] : []),
+        ],
+      }
+    },
+  }
+}
+
 /** 所有图共享的外观：一条 y 轴、虚线淡网格、十字准线、文字用墨色而不用系列色 */
 export function baseOption(): EC.EChartsOption {
   const ink = cssVar('--ink')
