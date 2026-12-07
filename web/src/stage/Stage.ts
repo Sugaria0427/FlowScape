@@ -251,6 +251,8 @@ export class Stage {
     const cm = this.compact
     const small = new TextStyle({ fontFamily: FONT, fontSize: 12, fill: p.ink2 })
     const region = new TextStyle({ fontFamily: FONT, fontSize: 12, fill: p.muted })
+    // 紧凑模式（对决）整块舞台会缩到 0.7 左右，关键文字的世界字号放大，屏幕上仍有 11px 以上
+    const modelStyle = new TextStyle({ fontFamily: FONT, fontSize: 15, fill: p.ink2 })
     const add = (t: Text) => {
       this.texts.addChild(t)
       return t
@@ -287,16 +289,16 @@ export class Stage {
       const sz = cm ? 12 : 14
       g.roundRect(ST_X + 14 - sz / 2, y - sz / 2, sz, sz, 3).fill({ color: c })
       g.circle(ST_X + 14, y, cm ? 2.5 : 3).fill({ color: p.well })
-      const name = add(new Text({ text: grp.name, style: new TextStyle({ fontFamily: FONT, fontSize: cm ? 13 : 15, fill: p.ink, fontWeight: '700' }) }))
-      name.position.set(GAUGE_X, y - (cm ? 20 : 24))
-      const num = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 14 : 16, fill: p.ink2, fontWeight: '600' }) }))
+      const name = add(new Text({ text: grp.name, style: new TextStyle({ fontFamily: FONT, fontSize: cm ? 16 : 15, fill: p.ink, fontWeight: '700' }) }))
+      name.position.set(GAUGE_X, y - (cm ? 23 : 24))
+      const num = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 17 : 16, fill: p.ink2, fontWeight: '600' }) }))
       num.anchor.set(1, 0)
-      num.position.set(GAUGE_X + GAUGE_W, y - (cm ? 19 : 22))
+      num.position.set(GAUGE_X + GAUGE_W, y - (cm ? 22 : 22))
       this.numTexts.push(num)
-      const sat = add(new Text({ text: '', style: new TextStyle({ fontFamily: FONT, fontSize: 12, fill: p.ink2 }) }))
+      const sat = add(new Text({ text: '', style: new TextStyle({ fontFamily: FONT, fontSize: cm ? 14 : 12, fill: p.ink2 }) }))
       sat.position.set(GAUGE_X, y + 8)
       this.satTexts.push(sat)
-      const cnt = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 14 : 16, fill: p.ink, fontWeight: '600' }) }))
+      const cnt = add(new Text({ text: '', style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 18 : 16, fill: p.ink, fontWeight: '600' }) }))
       cnt.anchor.set(0.5, 1)
       cnt.position.set(SIGNAL_X, y - 10)
       this.countTexts.push(cnt)
@@ -316,18 +318,18 @@ export class Stage {
     this.store.groups.forEach((_, i) => jack(SW_X0 + 9, this.portInY(i)))
     nodes.forEach((_, ri) => jack(SW_X1 - 9, this.portOutY(ri)))
 
-    // 机柜立柱：左柱标 U 位，右柱打方孔
+    // 机柜立柱：左柱标 U 位（紧凑模式缩得太小，不标），右柱打方孔
     const rackTop = top - 8
     const rackBot = top + rowH * nodes.length
     const uH = rowH / U_PER_NODE
     g.rect(ROOM_X, rackTop, RAIL_W, rackBot - rackTop).fill({ color: p.rail2 })
     g.rect(ROOM_R - RAIL_W, rackTop, RAIL_W, rackBot - rackTop).fill({ color: p.rail2 })
     const uTop = nodes.length * U_PER_NODE + 2
-    const uStyle = new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 9 : 10, fill: p.muted })
+    const uStyle = new TextStyle({ fontFamily: NUM_FONT, fontSize: 10, fill: p.muted })
     for (let u = 0; u < nodes.length * U_PER_NODE; u++) {
       const yy = top + u * uH + uH / 2
       g.rect(ROOM_R - RAIL_W / 2 - 2.5, yy - 2.5, 5, 5).fill({ color: p.well })
-      if (!cm || u % 2 === 0) {
+      if (!cm) {
         const t = add(new Text({ text: String(uTop - u), style: uStyle }))
         t.anchor.set(0.5, 0.5)
         t.position.set(ROOM_X + RAIL_W / 2, yy)
@@ -348,9 +350,9 @@ export class Stage {
       g.rect(x0, y0, x1 - x0, h).fill({ color: p.panel })
       g.moveTo(x0, y0 + 0.5).lineTo(x1, y0 + 0.5).stroke({ width: 1, color: p.hi, alpha: p.hiAlpha * 2 })
       g.moveTo(x0, y0 + h - 0.5).lineTo(x1, y0 + h - 0.5).stroke({ width: 1, color: 0x000000, alpha: 0.25 })
-      add(new Text({ text: n.name, style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 17 : 21, fill: p.ink, fontWeight: '700' }) })).position.set(x0 + 12, y0 + 4)
+      add(new Text({ text: n.name, style: new TextStyle({ fontFamily: NUM_FONT, fontSize: cm ? 22 : 21, fill: p.ink, fontWeight: '700' }) })).position.set(x0 + 12, y0 + 4)
       const m = models[n.model]
-      if (rowH > 50) add(new Text({ text: m ? `${n.model}` : n.model, style: small })).position.set(x0 + 12, y0 + (cm ? 24 : 30))
+      if (rowH > 50) add(new Text({ text: m ? `${n.model}` : n.model, style: cm ? modelStyle : small })).position.set(x0 + 12, y0 + (cm ? 28 : 30))
       // 空托架：凹槽 + 散热孔（占用时被组色面板盖住）
       for (const gg of n.gpus) {
         const r = this.cellRects.get(gg.id)!
