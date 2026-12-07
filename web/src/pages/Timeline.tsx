@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { useMeta, useReplays } from '../app-state'
 import { Chart, baseOption, cssVar, groupCss } from '../charts'
-import { STATUS_LABEL, TYPE_LABEL, clock, dur } from '../theme'
+import { GROUP_ORDER, STATUS_LABEL, TYPE_LABEL, clock, dur } from '../theme'
 import type { Explain, Replay } from '../types'
 
 type Mode = 'gpu' | 'job'
@@ -21,34 +21,48 @@ export function TimelinePage() {
   const r = data?.[0]
 
   return (
-    <div className="pad" style={{ maxWidth: 'none' }}>
-      <h1>调度轨迹</h1>
-      <p className="lead">GPU 任务不是普通进程：启动要加载环境和数据，被抢占要先存 checkpoint，换到别的卡还得重新加载。这里把每个任务在卡与卡之间的流动完整画出来。</p>
-      <div className="toolbar">
-        <select value={scenario} onChange={(e) => { setScenario(e.target.value); setPicked(null) }} aria-label="场景">
-          {meta?.scenarios.map((s) => <option key={s.name} value={s.name}>{s.title}</option>)}
-        </select>
-        <select value={policy} onChange={(e) => { setPolicy(e.target.value); setPicked(null) }} aria-label="策略">
-          {meta?.presets.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}
-        </select>
-        <div className="seg" role="group" aria-label="视图">
-          <button className={mode === 'job' ? 'on' : ''} onClick={() => setMode('job')}>按任务看</button>
-          <button className={mode === 'gpu' ? 'on' : ''} onClick={() => setMode('gpu')}>按卡看</button>
+    <div className="page-body wide">
+      <div className="page-head">
+        <h1>调度轨迹</h1>
+        <p>GPU 任务不是普通进程：启动要加载环境和数据，被抢占要先存 checkpoint，换到别的卡还得重新加载。这里把每个任务在卡与卡之间的流动完整画出来，点一行看它的全部经历。</p>
+      </div>
+      <div className="controls">
+        <label className="field">
+          <span className="lbl">场景</span>
+          <select value={scenario} onChange={(e) => { setScenario(e.target.value); setPicked(null) }}>
+            {meta?.scenarios.map((s) => <option key={s.name} value={s.name}>{s.title}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          <span className="lbl">调度策略</span>
+          <select value={policy} onChange={(e) => { setPolicy(e.target.value); setPicked(null) }}>
+            {meta?.presets.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}
+          </select>
+        </label>
+        <div className="field">
+          <span className="lbl">纵轴</span>
+          <div className="seg" role="group" aria-label="视图">
+            <button className={mode === 'job' ? 'on' : ''} onClick={() => setMode('job')}>每行一个任务</button>
+            <button className={mode === 'gpu' ? 'on' : ''} onClick={() => setMode('gpu')}>每行一张卡</button>
+          </div>
         </div>
         {mode === 'job' && (
-          <div className="seg" role="group" aria-label="筛选任务">
-            <button className={filter === 'moved' ? 'on' : ''} onClick={() => setFilter('moved')}>被抢占或迁移过的</button>
-            <button className={filter === 'multi' ? 'on' : ''} onClick={() => setFilter('multi')}>多卡任务</button>
-            <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>全部（前 300 个）</button>
+          <div className="field">
+            <span className="lbl">显示哪些任务</span>
+            <div className="seg" role="group" aria-label="筛选任务">
+              <button className={filter === 'moved' ? 'on' : ''} onClick={() => setFilter('moved')}>被抢占或迁移过的</button>
+              <button className={filter === 'multi' ? 'on' : ''} onClick={() => setFilter('multi')}>多卡任务</button>
+              <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>全部（前 300 个）</button>
+            </div>
           </div>
         )}
       </div>
       <PhaseLegend />
-      {loading && <p className="muted">正在生成轨迹……</p>}
+      {loading && <p className="state">正在生成轨迹</p>}
       {error && <p className="error">{error}</p>}
       {r && (
-        <div style={{ display: 'grid', gridTemplateColumns: picked != null ? 'minmax(0,1fr) 380px' : '1fr', gap: 16 }}>
-          <div className="panel timeline-chart" style={{ padding: 8 }}>
+        <div className={'tl-body' + (picked != null ? ' with-card' : '')}>
+          <div className="timeline-chart">
             {mode === 'gpu' ? <GpuGantt r={r} onPick={setPicked} picked={picked} /> : <JobGantt r={r} filter={filter} onPick={setPicked} picked={picked} />}
           </div>
           {picked != null && <JobCard r={r} id={picked} onClose={() => setPicked(null)} />}
@@ -59,25 +73,40 @@ export function TimelinePage() {
 }
 
 function PhaseLegend() {
-  const sw = (bg: string, label: string, extra: React.CSSProperties = {}) => (
-    <span><i style={{ display: 'inline-block', width: 18, height: 10, background: bg, marginRight: 4, verticalAlign: -1, ...extra }} />{label}</span>
+  const sw = (fill: string, label: string, opacity = 1) => (
+    <li><svg width="22" height="10" aria-hidden><rect x="0.5" y="0.5" width="21" height="9" rx="2" fill={fill} opacity={opacity} /></svg>{label}</li>
   )
   return (
-    <p className="muted" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, margin: '0 0 10px' }}>
+    <ul className="phase-key" aria-label="图例">
       {sw('var(--rail)', '排队')}
       {sw('var(--g-nlp)', '运行（颜色 = 课题组）')}
-      {sw('var(--g-nlp)', '启动/恢复（淡色）', { opacity: 0.4 })}
-      {sw('#ffffff', '保存 checkpoint', { border: '1px solid var(--rail)' })}
-      {sw('var(--critical)', '被抢占宽限期')}
-      <span style={{ color: 'var(--critical)' }}>| 重新排队 / 超时</span>
-    </p>
+      {sw('var(--g-nlp)', '启动 / 恢复', 0.4)}
+      {sw('var(--route)', '保存 checkpoint')}
+      {sw('var(--critical)', '被抢占，宽限期内存盘')}
+      <li><svg width="12" height="12" aria-hidden><path d="M1 2h10L6 11z" fill="var(--critical)" /></svg>重新排队</li>
+      <li><svg width="12" height="12" aria-hidden><path d="M2 2l8 8M10 2l-8 8" stroke="var(--critical)" strokeWidth="2" /></svg>超时被杀</li>
+    </ul>
   )
+}
+
+const DROP_MARK = 'path://M0,0H10L5,9Z'
+const X_MARK = 'path://M1,0L5,4L9,0L10,1L6,5L10,9L9,10L5,6L1,10L0,9L4,5L0,1Z'
+
+function zoomStyle() {
+  const rail = cssVar('--rail')
+  return {
+    borderColor: rail, backgroundColor: 'transparent', fillerColor: cssVar('--rail-2') + 'aa',
+    handleStyle: { color: cssVar('--ink-2'), borderColor: cssVar('--ink-2') }, moveHandleStyle: { color: rail },
+    dataBackground: { lineStyle: { color: rail }, areaStyle: { color: rail } },
+    selectedDataBackground: { lineStyle: { color: cssVar('--ink-2') }, areaStyle: { color: cssVar('--ink-2') } },
+    textStyle: { color: cssVar('--ink-2') },
+  }
 }
 
 const PHASE_ALPHA: Record<string, number> = { running: 0.95, starting: 0.4, ckpt: 1, preempting: 1, queue: 1 }
 
 function segColor(phase: string, group: string): string {
-  if (phase === 'ckpt') return '#ffffff'
+  if (phase === 'ckpt') return cssVar('--route')
   if (phase === 'preempting') return cssVar('--critical')
   if (phase === 'queue') return cssVar('--rail')
   return groupCss(group)
@@ -86,7 +115,7 @@ function segColor(phase: string, group: string): string {
 /** custom series：每个数据项 [行, 起, 止, 任务号, 阶段序号] */
 const PHASES = ['queue', 'starting', 'running', 'ckpt', 'preempting']
 
-function ganttOption(rows: string[], items: (number | string)[][], groupOf: Map<number, string>, marks: (number | string)[][], xmax: number, picked: number | null): echarts.EChartsOption {
+function ganttOption(rows: string[], items: (number | string)[][], groupOf: Map<number, string>, marks: (number | string)[][], xmax: number, picked: number | null, rowGroups?: string[]): echarts.EChartsOption {
   const base = baseOption()
   const ink2 = cssVar('--ink-2')
   return {
@@ -101,11 +130,16 @@ function ganttOption(rows: string[], items: (number | string)[][], groupOf: Map<
       },
     },
     xAxis: { type: 'value', min: 0, max: xmax, axisLabel: { color: ink2, formatter: (v: number) => `${Math.floor(v / 86400) + 1}天${clock(v).hhmm}` }, splitLine: { lineStyle: { color: cssVar('--rail'), opacity: 0.4 } } },
-    yAxis: { type: 'category', data: rows, inverse: true, axisLabel: { color: ink2, fontSize: 11 }, axisLine: { lineStyle: { color: cssVar('--rail') } } },
+    yAxis: {
+      type: 'category', data: rows, inverse: true, axisTick: { show: false }, axisLine: { lineStyle: { color: cssVar('--rail') } },
+      axisLabel: rowGroups
+        ? { color: ink2, fontSize: 11, formatter: (v: string, i: number) => `${v}  {g_${rowGroups[i]}|}`, rich: Object.fromEntries(GROUP_ORDER.map((g) => [`g_${g}`, { width: 8, height: 8, borderRadius: 2, backgroundColor: groupCss(g) }])) }
+        : { color: ink2, fontSize: 11 },
+    },
     dataZoom: [
       { type: 'inside', xAxisIndex: 0, filterMode: 'weakFilter' },
-      { type: 'slider', xAxisIndex: 0, height: 18, bottom: 8, filterMode: 'weakFilter' },
-      { type: 'slider', yAxisIndex: 0, width: 14, right: 8, startValue: 0, endValue: Math.min(rows.length - 1, 39) },
+      { type: 'slider', xAxisIndex: 0, height: 20, bottom: 8, filterMode: 'weakFilter', ...zoomStyle() },
+      { type: 'slider', yAxisIndex: 0, width: 14, right: 8, startValue: 0, endValue: Math.min(rows.length - 1, 39), ...zoomStyle(), showDataShadow: false },
     ],
     animation: false,
     series: [
@@ -131,7 +165,7 @@ function ganttOption(rows: string[], items: (number | string)[][], groupOf: Map<
         },
       },
       {
-        type: 'scatter', symbol: 'rect', symbolSize: [2, 14], itemStyle: { color: cssVar('--critical') }, data: marks, z: 5,
+        type: 'scatter', symbol: (v: (number | string)[]) => (v[3] === 'timeout' ? X_MARK : DROP_MARK), symbolSize: 10, itemStyle: { color: cssVar('--critical') }, data: marks, z: 5,
         tooltip: { formatter: (p: unknown) => String((p as { value: (number | string)[] }).value[2]) },
       },
     ],
@@ -172,8 +206,8 @@ function GpuGantt({ r, onPick, picked }: { r: Replay; onPick: (id: number) => vo
     const marks: (number | string)[][] = []
     for (const e of r.events)
       if ((e.ev === 'requeue' || e.ev === 'timeout') && Array.isArray(e.gpus))
-        for (const g of e.gpus as string[]) if (rowIdx.has(g)) marks.push([e.t, rowIdx.get(g)!, e.ev === 'requeue' ? `#${e.job} 重新排队` : `#${e.job} 超时`])
-    return ganttOption(rows, items, groupOf, marks.map((m) => [m[0], m[1], m[2]]), xmax, picked)
+        for (const g of e.gpus as string[]) if (rowIdx.has(g)) marks.push([e.t, rowIdx.get(g)!, e.ev === 'requeue' ? `#${e.job} 重新排队` : `#${e.job} 超时`, e.ev])
+    return ganttOption(rows, items, groupOf, marks, xmax, picked)
   }, [r, picked])
   // 按卡视图的散点标记用 [t, 行] 编码，与 custom series 的 [行, 起, 止] 不同，这里改写 encode
   const fixed = useMemo(() => ({ ...opt, series: [(opt.series as object[])[0], { ...(opt.series as object[])[1], encode: { x: 0, y: 1 } }] }), [opt])
@@ -205,8 +239,8 @@ function JobGantt({ r, filter, onPick, picked }: { r: Replay; filter: Filter; on
     const marks: (number | string)[][] = []
     const rowOf = new Map(jobs.map((j, i) => [j.id, i]))
     for (const e of r.events)
-      if ((e.ev === 'requeue' || e.ev === 'timeout') && rowOf.has(e.job as number)) marks.push([e.t, rowOf.get(e.job as number)!, e.ev === 'requeue' ? `重新排队${e.reason === 'node_down' ? '（节点故障）' : ''}` : '超时被杀'])
-    const o = ganttOption(rows, items, groupOf, marks, xmax, picked)
+      if ((e.ev === 'requeue' || e.ev === 'timeout') && rowOf.has(e.job as number)) marks.push([e.t, rowOf.get(e.job as number)!, e.ev === 'requeue' ? `重新排队${e.reason === 'node_down' ? '（节点故障）' : ''}` : '超时被杀', e.ev])
+    const o = ganttOption(rows, items, groupOf, marks, xmax, picked, jobs.map((j) => j.group))
     return { ...o, series: [(o.series as object[])[0], { ...(o.series as object[])[1], encode: { x: 0, y: 1 } }] }
   }, [r, filter, picked])
   const count = useMemo(() => r.jobs.filter((j) => j.preempts > 0 || j.migrations > 0).length, [r])
@@ -224,12 +258,50 @@ function JobCard({ r, id, onClose }: { r: Replay; id: number; onClose: () => voi
   const evs = r.events.filter((e) => e.job === id)
   if (!j) return null
   const name = r.cluster.groups.find((g) => g.id === j.group)?.name ?? j.group
+  const t0 = j.submit
+  const t1 = Math.max(j.finish ?? 0, ...segs.map((s) => s.end ?? s.start), t0 + 1)
+  const W = 340
+  const x = (t: number) => ((t - t0) / (t1 - t0)) * W
+  const acc: [string, number, string, number][] = [
+    ['运行', j.acc.running ?? 0, groupCss(j.group), 1],
+    ['启动', j.acc.startup ?? 0, groupCss(j.group), 0.4],
+    ['存盘', j.acc.ckpt ?? 0, cssVar('--route'), 1],
+    ['宽限', j.acc.preempt ?? 0, cssVar('--critical'), 1],
+  ]
+  const accSum = acc.reduce((a, b) => a + b[1], 0) || 1
+  let ax = 0
   return (
-    <div className="panel" style={{ alignSelf: 'start', maxHeight: '78vh', overflowY: 'auto' }}>
-      <button className="btn" style={{ float: 'right' }} onClick={onClose}>关闭</button>
-      <h3 style={{ borderLeft: `4px solid ${groupCss(j.group)}`, paddingLeft: 8 }}>{name}的{TYPE_LABEL[j.type] ?? j.type} #{j.id}</h3>
-      <p className="sub">{STATUS_LABEL[j.status] ?? j.status}，{j.gpu_count} 卡，每卡 {j.mem}G</p>
-      <div className="kv">
+    <aside className="drawer static" aria-label={`任务 ${j.id} 的轨迹`}>
+      <button className="btn close" onClick={onClose}>关闭</button>
+      <h2 style={{ borderLeft: `4px solid ${groupCss(j.group)}`, paddingLeft: 10 }}>{name}的{TYPE_LABEL[j.type] ?? j.type} #{j.id}</h2>
+      <p className="muted" style={{ margin: '4px 0 0' }}>{STATUS_LABEL[j.status] ?? j.status}，{j.gpu_count} 卡，每卡 {j.mem}G</p>
+
+      <h4>从提交到结束</h4>
+      <svg width="100%" viewBox={`0 0 ${W} 30`} role="img" aria-label="生命周期：灰色为排队，彩色为运行">
+        <rect x={0} y={11} width={W} height={8} rx={2} fill="var(--rail)" />
+        {segs.map((sg, i) => (
+          <rect key={i} x={x(sg.start)} y={6} width={Math.max(1.5, x(sg.end ?? sg.start) - x(sg.start))} height={18} rx={2}
+            fill={segColor(sg.phase, j.group)} opacity={PHASE_ALPHA[sg.phase] ?? 1}>
+            <title>{`${PHASE_LABEL[sg.phase]}：${clock(sg.start).hhmm} 起，${dur((sg.end ?? sg.start) - sg.start)}`}</title>
+          </rect>
+        ))}
+      </svg>
+      <div className="track-ends muted"><span>{clock(t0).hhmm} 提交</span><span>{j.finish != null ? `${clock(j.finish).hhmm} 结束` : '未结束'}</span></div>
+
+      <h4>占卡时间都花在哪</h4>
+      <svg width="100%" viewBox={`0 0 ${W} 14`} role="img" aria-label="占卡时间构成">
+        {acc.map(([l, v, c, o]) => {
+          const w = (v / accSum) * W
+          const el = w > 0.5 ? <rect key={l} x={ax} y={0} width={Math.max(0, w - 2)} height={14} rx={2} fill={c} opacity={o}><title>{`${l} ${dur(v)}`}</title></rect> : null
+          ax += w
+          return el
+        })}
+      </svg>
+      <ul className="acc-key">
+        {acc.map(([l, v, c, o]) => <li key={l}><i style={{ background: c, opacity: o }} />{l}<b className="num">{dur(v)}</b><span className="muted">{((v / accSum) * 100).toFixed(0)}%</span></li>)}
+      </ul>
+
+      <div className="kv" style={{ marginTop: 14 }}>
         <span>真实工作量</span><span>{dur(j.work)}（V100 当量）</span>
         <span>自报时长</span><span>{dur(j.walltime)}</span>
         <span>累计排队</span><span>{dur(j.queue_time)}</span>
@@ -237,20 +309,19 @@ function JobCard({ r, id, onClose }: { r: Replay; id: number; onClose: () => voi
         <span>slowdown</span><span>{j.slowdown ?? '—'}</span>
         <span>抢占 / 迁移 / 故障</span><span>{j.preempts} / {j.migrations} / {j.fails}</span>
         <span>作废工作量</span><span>{dur(j.lost_work)}</span>
-        <span>占卡去向</span><span>启动 {dur(j.acc.startup)}，运行 {dur(j.acc.running)}，存盘 {dur(j.acc.ckpt)}，宽限 {dur(j.acc.preempt)}</span>
       </div>
-      <h4 style={{ margin: '14px 0 4px', fontSize: 13, color: 'var(--ink-2)' }}>每一段</h4>
+      <h4>每一段</h4>
       <ul className="hist">
-        {segs.map((s, i) => (
-          <li key={i}><span className="t">{clock(s.start).hhmm}</span><span>{PHASE_LABEL[s.phase]}，{s.gpus.join('、')}{s.rate ? `，速率 ${s.rate}` : ''}{s.note ? `（${s.note}）` : ''}</span></li>
+        {segs.map((sg, i) => (
+          <li key={i}><span className="t">{clock(sg.start).hhmm}</span><span>{PHASE_LABEL[sg.phase]}，{sg.gpus.join('、')}{sg.rate ? `，速率 ${sg.rate}` : ''}{sg.note ? `（${sg.note}）` : ''}</span></li>
         ))}
       </ul>
-      <h4 style={{ margin: '14px 0 4px', fontSize: 13, color: 'var(--ink-2)' }}>调度器的解释</h4>
+      <h4>调度器的解释</h4>
       {evs.filter((e) => e.explain).map((e, i) => (
         <div className="explain" key={i} style={{ marginBottom: 8 }}>
           <p style={{ margin: 0 }}><span className="num muted">{clock(e.t).hhmm}</span> {(e.explain as Explain).text}</p>
         </div>
       ))}
-    </div>
+    </aside>
   )
 }
