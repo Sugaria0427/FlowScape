@@ -43,13 +43,13 @@ export function Launch({ meta, duel, onReplay, title, lead, pending }: Props) {
       <div className="launch-hero">
         <h1>{title}</h1>
         <p className="lead">{lead}</p>
-        <LineMap groups={meta.cluster.groups.map((g) => g.id)} />
+        <RackMap groups={meta.cluster.groups.map((g) => g.id)} />
         <p className="launch-note">
           实时仿真会拉起 flowscaped 守护进程：每个课题组一个生成器进程，经消息队列把任务交给调度引擎，画面数据来自共享内存。
           离线回放直接在网关里跑完整场景，不需要守护进程，适合没有 Linux 环境时演示。
         </p>
       </div>
-      <div className="launch-form">
+      <div className="launch-form plate">
         <fieldset className="scenarios">
           <legend className="lbl">场景</legend>
           {meta.scenarios.map((s) => (
@@ -96,40 +96,76 @@ export function Launch({ meta, duel, onReplay, title, lead, pending }: Props) {
   )
 }
 
-/** 首屏线路图：六条组色股道上停着列车，汇入 40 格机架；首次加载时列车驶入 */
-function LineMap({ groups }: { groups: string[] }) {
+/** 首屏示意：六个课题组的线槽里排着任务，线缆汇入调度器，再分到机柜里的五台服务器；
+ *  首次加载时托架灯自上而下依次点亮（全站唯一一段自动播放的动画） */
+function RackMap({ groups }: { groups: string[] }) {
   const ids = groups.length ? groups : GROUP_ORDER
-  const W = 560
-  const H = 250
-  const laneY = (i: number) => 24 + i * ((H - 48) / (ids.length - 1))
-  const mx = 360
-  const my = H / 2
+  const W = 580
+  const H = 270
+  const laneY = (i: number) => 30 + i * ((H - 60) / (ids.length - 1))
+  const sw = { x: 262, y: H / 2 - 62, w: 40, h: 124 }
+  const portIn = (i: number) => sw.y + 30 + i * 13
+  const RX = 348
+  const rows = 5
+  const rowH = 44
+  const rTop = (H - rows * rowH) / 2
+  const portOut = (r: number) => sw.y + 36 + r * 14
   // 固定伪随机：每次渲染一样的"机房占用"
-  const fill = Array.from({ length: 40 }, (_, k) => ((k * 37 + 11) % 17 < 12 ? ids[(k * 7 + 3) % ids.length] : null))
+  const fill = Array.from({ length: rows * 8 }, (_, k) => ((k * 37 + 11) % 17 < 12 ? ids[(k * 7 + 3) % ids.length] : null))
   return (
-    <svg className="linemap" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="示意图：六个课题组的任务沿股道排队，汇入 40 卡机房">
+    <svg className="rackmap" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="示意图：六个课题组的任务在线槽里排队，经调度器分配到机柜里的 40 张卡">
       {ids.map((g, i) => {
         const y = laneY(i)
         const n = [5, 2, 3, 6, 1, 4][i % 6]
         return (
           <g key={g}>
-            <circle cx={12} cy={y} r={6} fill="none" stroke={`var(--g-${g})`} strokeWidth={2.5} />
-            {Array.from({ length: 12 }, (_, k) => <rect key={k} x={40 + k * 18} y={y - 5} width={1.5} height={10} fill="var(--rail-2)" />)}
-            <path d={`M34 ${y - 2.5}H262M34 ${y + 2.5}H262`} stroke="var(--rail)" strokeWidth={1} />
-            <path d={`M262 ${y}C300 ${y} ${mx - 40} ${my} ${mx} ${my}`} fill="none" stroke="var(--rail)" strokeWidth={1.5} />
-            <circle cx={266} cy={y - 12} r={3} fill={n > 4 ? 'var(--critical)' : 'var(--route)'} />
+            <rect x={6} y={y - 6} width={12} height={12} rx={2.5} fill={`var(--g-${g})`} />
+            <circle cx={12} cy={y} r={2.2} fill="var(--well)" />
+            <rect x={28} y={y - 8} width={176} height={16} rx={3} fill="var(--well)" />
+            <path d={`M212 ${y}C236 ${y} ${sw.x - 24} ${portIn(i)} ${sw.x} ${portIn(i)}`} fill="none" stroke={`var(--g-${g})`} strokeOpacity={0.55} strokeWidth={1.8} />
+            <circle cx={212} cy={y} r={5} fill="var(--panel)" stroke="var(--rail)" />
+            <circle cx={212} cy={y} r={2.6} fill={n > 4 ? 'var(--critical)' : 'var(--ink)'} />
             {Array.from({ length: n }, (_, k) => (
-              <rect key={k} className="train" style={{ animationDelay: `${i * 90 + k * 40}ms` }} x={248 - k * 18 - 5} y={y - 5} width={10} height={10} rx={2} fill={`var(--g-${g})`} />
+              <rect key={k} x={190 - k * 15} y={y - 4.5} width={9} height={9} rx={2} fill={`var(--g-${g})`} />
             ))}
           </g>
         )
       })}
-      <path d={`M${mx} ${my}H${mx + 20}`} stroke="var(--rail)" strokeWidth={3} />
+      {Array.from({ length: rows }, (_, r) => {
+        const ry = rTop + r * rowH + 18
+        return <path key={r} d={`M${sw.x + sw.w} ${portOut(r)}C${sw.x + sw.w + 20} ${portOut(r)} ${RX - 20} ${ry} ${RX} ${ry}`} fill="none" stroke="var(--rail)" strokeWidth={1.8} />
+      })}
+      <rect x={sw.x} y={sw.y} width={sw.w} height={sw.h} rx={3} fill="var(--panel)" stroke="var(--rail)" />
+      <text x={sw.x + sw.w / 2} y={sw.y + 15} textAnchor="middle" fontSize={9} fontWeight={700} fill="var(--ink-2)">调度器</text>
+      {ids.map((_, i) => <rect key={i} x={sw.x + 4} y={portIn(i) - 3} width={7} height={6} rx={1} fill="var(--well)" />)}
+      {Array.from({ length: rows }, (_, r) => <rect key={r} x={sw.x + sw.w - 11} y={portOut(r) - 3} width={7} height={6} rx={1} fill="var(--well)" />)}
+      {/* 机柜：立柱 + 五台服务器 */}
+      <rect x={RX} y={rTop - 6} width={10} height={rows * rowH + 6} fill="var(--rail-2)" />
+      <rect x={W - 10} y={rTop - 6} width={10} height={rows * rowH + 6} fill="var(--rail-2)" />
+      {Array.from({ length: rows }, (_, r) => {
+        const y0 = rTop + r * rowH
+        return (
+          <g key={r}>
+            <rect x={RX + 10} y={y0} width={W - RX - 20} height={rowH - 5} fill="var(--panel)" />
+            <rect x={W - 12} y={y0} width={10} height={rowH - 5} rx={1.5} fill="var(--panel-2)" />
+            <circle cx={W - 7} cy={y0 + 6} r={2} fill="var(--well)" />
+            <circle cx={W - 7} cy={y0 + rowH - 11} r={2} fill="var(--well)" />
+            <circle cx={RX + 18} cy={y0 + rowH - 12} r={2} fill="var(--run)" />
+          </g>
+        )
+      })}
       {fill.map((g, k) => {
         const r = Math.floor(k / 8)
         const c = k % 8
-        return <rect key={k} className="cell" style={{ animationDelay: `${500 + k * 18}ms` }} x={392 + c * 20} y={my - 52 + r * 21} width={16} height={17} rx={2.5}
-          fill={g ? `var(--g-${g})` : 'var(--bg)'} stroke={g ? 'none' : 'var(--rail)'} />
+        const x = RX + 30 + c * 24
+        const y = rTop + r * rowH + 5
+        return (
+          <g key={k}>
+            <rect x={x} y={y} width={20} height={28} rx={2} fill="var(--well)" />
+            {g && <rect className="sled" style={{ animationDelay: `${300 + k * 22}ms` }} x={x + 1.5} y={y + 1.5} width={17} height={25} rx={1.5} fill={`var(--g-${g})`} />}
+            {g && <circle className="sled" style={{ animationDelay: `${300 + k * 22}ms` }} cx={x + 15} cy={y + 5} r={1.6} fill="var(--run)" />}
+          </g>
+        )
       })}
     </svg>
   )

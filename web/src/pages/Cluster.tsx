@@ -131,7 +131,7 @@ function Racks({ c }: { c: ClusterMeta }) {
         n.gpus.forEach((g, i) => g.domain && doms.set(g.domain, [...(doms.get(g.domain) ?? []), i]))
         return (
           <div className="rack" key={n.name}>
-            <div className="rack-id"><b className="num">{n.name}</b><span>{n.model}</span></div>
+            <div className="rack-id"><b className="tape">{n.name}</b><span>{n.model}</span></div>
             <div className="rack-gpus">
               <div className="slots">
                 {n.gpus.map((g) => <span key={g.id} className="slot" style={{ background: tone(m.speed) }} title={`${g.id}：${n.model}，${m.mem}G，×${m.speed}`} />)}
