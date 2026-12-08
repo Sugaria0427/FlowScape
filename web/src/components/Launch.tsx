@@ -150,7 +150,7 @@ function ScenarioStrip({ s, maxH, peak }: { s: ScenarioMeta; maxH: number; peak:
 
 /** 首屏示意：六个课题组的线槽里排着任务，线缆汇入调度器，再分到机柜里的服务器；
  *  对决模式下同一条任务流分给上下两套调度器与机柜，各自标上策略名。
- *  首次加载时托架灯自上而下依次点亮（全站唯一一段自动播放的动画） */
+ *  首次加载：任务块落入线槽 → 线缆从线槽描到调度器、再描到机柜 → 托架灯依次点亮 */
 function RackMap({ groups, duel }: { groups: string[]; duel?: [string, string] }) {
   const ids = groups.length ? groups : GROUP_ORDER
   const W = 580
@@ -178,11 +178,11 @@ function RackMap({ groups, duel }: { groups: string[]; duel?: [string, string] }
           <g key={ri}>
             {ids.map((g, i) => {
               const y = laneY(i)
-              return <path key={g} d={`M212 ${y}C236 ${y} ${SWX - 24} ${portIn(i)} ${SWX} ${portIn(i)}`} fill="none" stroke={`var(--g-${g})`} strokeOpacity={duel ? 0.4 : 0.55} strokeWidth={duel ? 1.4 : 1.8} />
+              return <path key={g} className="cable" pathLength={1} style={{ animationDelay: `${200 + i * 45 + ri * 120}ms` }} d={`M212 ${y}C236 ${y} ${SWX - 24} ${portIn(i)} ${SWX} ${portIn(i)}`} fill="none" stroke={`var(--g-${g})`} strokeOpacity={duel ? 0.4 : 0.55} strokeWidth={duel ? 1.4 : 1.8} />
             })}
             {Array.from({ length: rk.rows }, (_, r) => {
               const ry = rk.top + r * rowH + 18
-              return <path key={r} d={`M${SWX + SWW} ${portOut(r)}C${SWX + SWW + 20} ${portOut(r)} ${RX - 20} ${ry} ${RX} ${ry}`} fill="none" stroke="var(--rail)" strokeWidth={1.8} />
+              return <path key={r} className="cable" pathLength={1} style={{ animationDelay: `${520 + r * 60 + ri * 120}ms` }} d={`M${SWX + SWW} ${portOut(r)}C${SWX + SWW + 20} ${portOut(r)} ${RX - 20} ${ry} ${RX} ${ry}`} fill="none" stroke="var(--rail)" strokeWidth={1.8} />
             })}
             <rect x={SWX} y={swY} width={SWW} height={rk.swH} rx={3} fill="var(--panel)" stroke="var(--rail)" />
             {!duel && <text x={SWX + SWW / 2} y={swY + 15} textAnchor="middle" fontSize={9} fontWeight={700} fill="var(--ink-2)">调度器</text>}
@@ -204,7 +204,7 @@ function RackMap({ groups, duel }: { groups: string[]; duel?: [string, string] }
             <circle cx={212} cy={y} r={5} fill="var(--panel)" stroke="var(--rail)" />
             <circle cx={212} cy={y} r={2.6} fill={n > 4 ? 'var(--critical)' : 'var(--ink)'} />
             {Array.from({ length: n }, (_, k) => (
-              <rect key={k} x={190 - k * 15} y={y - 4.5} width={9} height={9} rx={2} fill={`var(--g-${g})`} />
+              <rect key={k} className="sled" style={{ animationDelay: `${60 + k * 40 + i * 25}ms` }} x={190 - k * 15} y={y - 4.5} width={9} height={9} rx={2} fill={`var(--g-${g})`} />
             ))}
           </g>
         )
@@ -237,7 +237,7 @@ function Cabinet({ x, top, rows, rowH, W, ids, seed, delay }: { x: number; top: 
         const c = k % 8
         const sx = x + 30 + c * 24
         const sy = top + r * rowH + 5
-        const ms = `${300 + delay + k * 22}ms`
+        const ms = `${820 + delay + k * 18}ms` // 线缆描完之后才通电
         return (
           <g key={k}>
             <rect x={sx} y={sy} width={20} height={28} rx={2} fill="var(--well)" />

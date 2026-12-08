@@ -146,7 +146,9 @@ function Racks({ c }: { c: ClusterMeta }) {
   const { tone } = speedTone(c)
   return (
     <div className="racks">
-      {c.nodes.map((n) => {
+      {c.nodes.map((n, ni) => {
+        // 上电顺序：前面各节点的卡数之和 + 本节点内的序号
+        const k0 = c.nodes.slice(0, ni).reduce((a, x) => a + x.gpus.length, 0)
         const m = c.models[n.model]
         const doms = new Map<string, number[]>()
         n.gpus.forEach((g, i) => g.domain && doms.set(g.domain, [...(doms.get(g.domain) ?? []), i]))
@@ -155,7 +157,7 @@ function Racks({ c }: { c: ClusterMeta }) {
             <div className="rack-id"><b className="tape">{n.name}</b><span>{n.model}</span></div>
             <div className="rack-gpus">
               <div className="slots">
-                {n.gpus.map((g) => <span key={g.id} className="slot" style={{ background: tone(m.speed) }} title={`${g.id}：${n.model}，${m.mem}G，×${m.speed}`} />)}
+                {n.gpus.map((g, gi) => <span key={g.id} className="slot" style={{ background: tone(m.speed), '--k': k0 + gi } as React.CSSProperties} title={`${g.id}：${n.model}，${m.mem}G，×${m.speed}`} />)}
               </div>
               <svg className="brackets" viewBox={`0 0 ${n.gpus.length * 40} 8`} preserveAspectRatio="none" aria-hidden>
                 {doms.size

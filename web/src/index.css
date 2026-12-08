@@ -629,3 +629,28 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 .recent-st { color: var(--ink-2); font-size: var(--fs-md); }
 .recent-st.bad { color: var(--critical); }
 @media (max-width: 720px) { .recent button { grid-template-columns: 1fr; gap: 2px; } }
+
+/* ---------- 动效：全部取材于设备上电，只在页面打开或状态变化时发生一次 ----------
+   不做淡入上滑：区块像机柜里的设备一样自上而下依次通电，亮起时带一次电源抖动（steps 阶跃，不缓动）。
+   减少动态效果时由文件开头的全局规则统一关闭。 */
+@keyframes boot { 0% { opacity: 0; } 35% { opacity: 1; } 48% { opacity: 0.3; } 62%, 100% { opacity: 1; } }
+.page-body > *, .live > *, .duel > *, .launch-hero > *, .launch-form > * {
+  animation: boot 0.5s steps(1, end) both; animation-delay: calc(var(--boot-i, 0) * 70ms);
+}
+:is(.page-body, .live, .duel, .launch-hero, .launch-form) > :nth-child(2) { --boot-i: 1; }
+:is(.page-body, .live, .duel, .launch-hero, .launch-form) > :nth-child(3) { --boot-i: 2; }
+:is(.page-body, .live, .duel, .launch-hero, .launch-form) > :nth-child(4) { --boot-i: 3; }
+:is(.page-body, .live, .duel, .launch-hero, .launch-form) > :nth-child(5) { --boot-i: 4; }
+:is(.page-body, .live, .duel, .launch-hero, .launch-form) > :nth-child(6) { --boot-i: 5; }
+:is(.page-body, .live, .duel, .launch-hero, .launch-form) > :nth-child(n + 7) { --boot-i: 6; }
+/* 当前页的按键灯：切过去时闪两下再常亮 */
+@keyframes led-on { 0% { background: var(--well); box-shadow: none; } 25% { background: var(--run); box-shadow: 0 0 6px var(--run); } 45% { background: var(--well); box-shadow: none; } 65% { background: var(--run); box-shadow: 0 0 6px var(--run); } }
+.keys a.active .led { animation: led-on 0.45s steps(1, end); }
+/* 集群页：40 张卡按机架顺序逐张通电 */
+.slot { animation: power-on 0.5s steps(1, end) both; animation-delay: calc(360ms + var(--k, 0) * 22ms); }
+/* 启动页示意图：线缆按连接顺序描出来 */
+@keyframes cable-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.rackmap .cable { stroke-dasharray: 1; animation: cable-draw 0.45s cubic-bezier(0.3, 0, 0.2, 1) both; }
+/* 场景排班条：选中时从左往右扫出，像示波器的一次扫描 */
+@keyframes sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.sc.on .sc-strip svg { animation: sweep 0.6s cubic-bezier(0.3, 0, 0.2, 1) both; }
