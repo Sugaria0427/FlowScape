@@ -5,7 +5,7 @@ import { api } from '../api'
 import { fetchReplay, useApp, useMeta, useTick } from '../app-state'
 import { Drawer } from '../components/Drawer'
 import { Launch } from '../components/Launch'
-import { Board, Director, Legend, MiniCharts, Ticker } from '../components/Panels'
+import { Board, Director, Legend, MiniCharts, StopConfirm, Ticker } from '../components/Panels'
 import { CopyLink, KeyHelp, PlayButton, REPLAY_SPEEDS, ScrollTopOnMount, SpeedSeg, replayMarks, tickerMarks, useShortcuts } from '../components/Transport'
 import { Popover } from '../components/viz/Chip'
 import { Scrubber } from '../components/viz/Scrubber'
@@ -174,6 +174,7 @@ function LiveView({ meta, store, live, feed, replay, engine, setEngine, selected
         store={store}
         title={store.policyLabel || (live ? hdr?.engines[engine]?.policy ?? '' : '')}
         sub={<><span className={'mode' + (live ? ' on' : '')}>{live ? '实时仿真' : '离线回放'}</span>{scTitle}</>}
+        paused={live ? Boolean(hdr?.paused) : Boolean(player && !player.playing)}
       />
       <div className="stage-wrap" ref={wrap}>
         <div className="stage-box">
@@ -209,8 +210,8 @@ function LiveView({ meta, store, live, feed, replay, engine, setEngine, selected
                 ))}
               </div>
             )}
-            <Popover label="导演" className="btn" align="right" up>
-              {(close) => <Director send={feed.send} onStop={() => api.daemonStop()} close={close} />}
+            <Popover label="制造场面" className="btn" align="right" up>
+              {(close) => <Director send={feed.send} close={close} />}
             </Popover>
           </>
         )}
@@ -222,6 +223,11 @@ function LiveView({ meta, store, live, feed, replay, engine, setEngine, selected
         )}
         <KeyHelp extra={[['G', '上帝视角'], ['L', '图例']]} />
         {player && <button type="button" className="btn" onClick={exitReplay}>换场景</button>}
+        {live && hdr && (
+          <Popover label="停止仿真" className="btn danger" align="right" up>
+            {(close) => <StopConfirm onStop={() => api.daemonStop()} close={close} />}
+          </Popover>
+        )}
       </div>
       <div className="bottom">
         <Ticker store={store} onPick={setSelected} />

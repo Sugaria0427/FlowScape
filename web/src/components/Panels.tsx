@@ -10,18 +10,19 @@ import { SevenSeg } from './viz/SevenSeg'
 import { SatBars } from './viz/SatBars'
 import { Sparkline } from './viz/Sparkline'
 
-export function Clock({ t }: { t: number }) {
+/** paused：像真设备一样让显示窗闪烁，一眼看出时钟停了 */
+export function Clock({ t, paused }: { t: number; paused?: boolean }) {
   const c = clock(t)
   return (
-    <div className="clock" role="img" aria-label={`仿真时间 第 ${c.day} 天 ${c.hhmm}`}>
+    <div className={'clock' + (paused ? ' paused' : '')} role="img" aria-label={`仿真时间 第 ${c.day} 天 ${c.hhmm}${paused ? '，已暂停' : ''}`}>
       <span className="vfd"><SevenSeg text={c.hhmm} /></span>
-      <span className="day">第 {c.day} 天</span>
+      <span className="day">第 {c.day} 天{paused && <em>已暂停</em>}</span>
     </div>
   )
 }
 
 /** 状态牌：左边"现在几点、谁在调度"，中间三块主指标各配一个小图，右边一列次要指标 */
-export function Board({ store, title, sub }: { store: ClusterStore; title: string; sub: React.ReactNode }) {
+export function Board({ store, title, sub, paused }: { store: ClusterStore; title: string; sub: React.ReactNode; paused?: boolean }) {
   const k = store.kpi()
   const gs = store.groupStatus()
   const healthy = [...store.gpus.values()].filter((g) => g.healthy).length
@@ -34,7 +35,7 @@ export function Board({ store, title, sub }: { store: ClusterStore; title: strin
   return (
     <header className="board">
       <div className="board-id">
-        <Clock t={store.t} />
+        <Clock t={store.t} paused={paused} />
         <div className="who">
           <strong>{title}</strong>
           <span>{sub}</span>
@@ -53,7 +54,7 @@ export function Board({ store, title, sub }: { store: ClusterStore; title: strin
         <span className="m-v num">{k.queue}<small>个</small></span>
         <div className="m-viz">
           <Sparkline points={qpts} width={150} height={26} label="近 6 小时排队任务数" />
-          <span className="m-note">平均等待 {k.avgWaitMin.toFixed(0)} 分钟{hourAgo ? `，比 1 小时前${dq === 0 ? '持平' : dq > 0 ? ` ↑${dq}` : ` ↓${-dq}`}` : ''}</span>
+          <span className="m-note">平均等待 {k.avgWaitMin.toFixed(0)} 分钟{hourAgo ? `，1 小时内${dq === 0 ? '持平' : dq > 0 ? ` ↑${dq}` : ` ↓${-dq}`}` : ''}</span>
         </div>
       </div>
       <div className="metric">
@@ -166,6 +167,7 @@ export function MiniCharts({ store, version }: { store: ClusterStore; version: n
       <h3>占卡与排队<span className="muted">虚线为全集群 {store.gpus.size} 卡</span></h3>
       <div className="minis-chart">
         <Chart option={option as never} />
+        {store.series.length < 2 && <p className="minis-empty"><span>仿真运行后，这里会画出各组占卡与排队的走势</span></p>}
       </div>
     </section>
   )
@@ -181,11 +183,10 @@ const ACTS: [string, string, string][] = [
 ]
 
 /** 导演面板：一键制造场面（实时模式经守护进程落到信号 / 共享内存 / 引擎命令） */
-export function Director({ send, onStop, close }: { send: (cmd: string) => void; onStop: () => void; close: () => void }) {
-  const [confirm, setConfirm] = useState(false)
+export function Director({ send, close }: { send: (cmd: string) => void; close: () => void }) {
   return (
-    <div className="director" aria-label="导演面板">
-      <p className="pop-h">制造一个场面</p>
+    <div className="director" aria-label="制造场面">
+      <p className="pop-h">往正在跑的仿真里加一点变化</p>
       {ACTS.map(([label, cmd, tip]) => (
         <button key={label} type="button" className="act" onClick={() => {
           send(cmd)
@@ -196,16 +197,25 @@ export function Director({ send, onStop, close }: { send: (cmd: string) => void;
           <span>{tip}</span>
         </button>
       ))}
+    </div>
+  )
+}
+
+/** 停止实时仿真：守护进程与各组生成器进程都会退出，所以要二次确认 */
+export function StopConfirm({ onStop, close }: { onStop: () => Promise<unknown>; close: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  return (
+    <div className="stop-pop" aria-label="停止实时仿真">
+      <p className="pop-h">停止这次实时仿真？</p>
+      <p className="muted">守护进程和各课题组的生成器进程都会退出，画面回到启动页。已经跑出的结果不会保存；想留存数据请用"实验室"。</p>
+      {err && <p className="error">{err}</p>}
       <div className="pop-foot">
-        {confirm ? (
-          <>
-            <span className="muted">停止后所有仿真结束</span>
-            <button type="button" className="btn" onClick={() => setConfirm(false)}>取消</button>
-            <button type="button" className="btn danger" onClick={() => { onStop(); close() }}>确认停止</button>
-          </>
-        ) : (
-          <button type="button" className="btn danger" onClick={() => setConfirm(true)}>停止守护进程</button>
-        )}
+        <button type="button" className="btn" onClick={close}>继续运行</button>
+        <button type="button" className="btn danger" disabled={busy} onClick={() => {
+          setBusy(true)
+          onStop().then(close).catch((e) => { setErr(`停止失败：${(e as Error).message}`); setBusy(false) })
+        }}>{busy ? '正在停止' : '停止仿真'}</button>
       </div>
     </div>
   )
