@@ -128,7 +128,7 @@ export function MiniCharts({ store, version }: { store: ClusterStore; version: n
     const total = store.gpus.size
     return {
       ...base,
-      grid: [{ left: 48, right: 14, top: 26, height: '40%' }, { left: 48, right: 14, bottom: 24, height: '26%' }],
+      grid: [{ left: 48, right: 14, top: 26, height: '36%' }, { left: 48, right: 14, bottom: 24, height: '24%' }],
       legend: { ...(base.legend as object), data: store.groups.map((g) => g.name), left: 'auto', right: 8, top: 0, itemGap: 10, itemWidth: 8, itemHeight: 8, textStyle: { color: ink2, fontSize: 11 } },
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       tooltip: {
