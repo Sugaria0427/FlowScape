@@ -270,7 +270,8 @@ export function Chart({ option, className = 'chart', onClick, style, timeZoom }:
     }
     c.on('datazoom', onZoom)
     return () => {
-      c.off('datazoom', onZoom)
+      // 卸载时实例可能已在上面的 effect 里销毁
+      if (!c.isDisposed()) c.off('datazoom', onZoom)
     }
   }, [z0, z1])
   useEffect(() => {
@@ -278,7 +279,7 @@ export function Chart({ option, className = 'chart', onClick, style, timeZoom }:
     if (!c || !onClick) return
     c.on('click', onClick)
     return () => {
-      c.off('click', onClick)
+      if (!c.isDisposed()) c.off('click', onClick)
     }
   }, [onClick])
   return <div ref={el} className={className} style={style} />
