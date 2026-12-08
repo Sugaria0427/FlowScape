@@ -12,6 +12,7 @@ import { useEffect, useRef } from 'react'
 echarts.use([BarChart, LineChart, CustomChart, ScatterChart, HeatmapChart, GridComponent, TooltipComponent, LegendComponent,
   TitleComponent, DataZoomComponent, VisualMapComponent, MarkLineComponent, CanvasRenderer])
 
+import { reduceMotion } from './motion'
 import { GROUP_ORDER, clock } from './theme'
 
 export function cssVar(name: string): string {
@@ -254,8 +255,16 @@ export function Chart({ option, className = 'chart', onClick, style, timeZoom }:
       inst.current = null
     }
   }, [])
+  // 只有第一次画的时候带入场动画（折线左到右画出、点和柱从轴上长出），之后的更新一律不动画，
+  // 否则实时数据每次刷新都会晃；图表自己写了 animation: false 的（如实时小图）保持不动画
+  const drawn = useRef(false)
   useEffect(() => {
-    inst.current?.setOption(option, { notMerge: true, lazyUpdate: true })
+    const first = !drawn.current && !reduceMotion()
+    drawn.current = true
+    inst.current?.setOption(
+      first ? { animationDuration: 900, animationEasing: 'cubicOut', animationDelay: (i: number) => Math.min(i * 6, 300), ...option } : { ...option, animation: false },
+      { notMerge: true, lazyUpdate: true },
+    )
   }, [option])
   const [z0, z1] = timeZoom ?? [0, 0]
   useEffect(() => {

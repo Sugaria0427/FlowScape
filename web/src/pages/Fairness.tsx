@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useApp, useMeta, useReplays } from '../app-state'
 import { Chart, baseOption, bucketMean, cssVar, dotPlotOption, groupCss, isOurs, policyColor, shortLabel, timeAxis } from '../charts'
 import { Chip } from '../components/viz/Chip'
+import { VuMeters } from '../components/viz/HeadPanels'
 import { InlineBar } from '../components/viz/InlineBar'
 import type { Meta, Replay } from '../types'
 
@@ -14,15 +15,20 @@ export function FairnessPage() {
   const [scenario, setScenario] = useState('nlp_flood')
   const [pols, setPols] = useState(['hcfs', 'stride', 'drf', 'fcfs_easy'])
   const { data, loading, error } = useReplays(scenario, pols)
+  // 表头显示本项目算法（没选就用第一个策略）的各组配额满足率
+  const main = data?.find((r) => isOurs(r.policy)) ?? data?.[0]
 
   const toggle = (p: string) =>
     setPols((xs) => (xs.includes(p) ? (xs.length > 1 ? xs.filter((x) => x !== p) : xs) : xs.length >= 4 ? xs : [...xs, p]))
 
   return (
     <div className="page-body">
-      <div className="page-head">
+      <div className="page-head has-panel">
         <h1>公平性</h1>
         <p>每个课题组按出资占一份保底配额。好的调度既不让一个组长期霸占集群，也不让借用闲置卡的组在别人回来后赖着不走。配额满足率 = 实际占卡 ÷ min(保底配额, 当时的需求)，1 表示该组要的保底份额都拿到了。</p>
+        <VuMeters title={`${shortLabel(meta?.presets.find((x) => x.name === main?.policy)?.label ?? '本项目算法')} 下各组拿到的保底份额`}
+          groups={(meta?.cluster.groups ?? []).map((g) => ({ id: g.id, name: g.name, value: main ? Number(main.summary.groups[g.id]?.satisfaction ?? NaN) : null }))
+            .map((g) => ({ ...g, value: g.value != null && isFinite(g.value) ? g.value : null }))} />
       </div>
       <div className="controls">
         <label className="field">

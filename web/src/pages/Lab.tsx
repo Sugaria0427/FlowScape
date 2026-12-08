@@ -5,6 +5,7 @@ import { api, type LabJob } from '../api'
 import { useApp, useMeta } from '../app-state'
 import { Chart, baseOption, cellSeries, cssVar, exportChart, isOurs, policyColor, policySymbol, seqRamp, shortLabel } from '../charts'
 import { Chip } from '../components/viz/Chip'
+import { LedMatrix } from '../components/viz/HeadPanels'
 import { InlineBar } from '../components/viz/InlineBar'
 import type { Meta } from '../types'
 
@@ -81,16 +82,22 @@ export function LabPage() {
     }
   }
 
-  const total = scen.length * pols.length * seeds * Math.max(1, loads.split(/[,，\s]+/).filter(Boolean).length)
+  const nLoads = loads.split(/[,，\s]+/).filter(Boolean).length
+  const total = scen.length * pols.length * seeds * Math.max(1, nLoads)
   const toggle = (xs: string[], set: (v: string[]) => void, v: string) => set(xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v])
   const running = job?.status === 'running'
   const eta = running && job.done > 0 ? Math.round((job.elapsed_s / job.done) * (job.total - job.done)) : null
 
   return (
     <div className="page-body">
-      <div className="page-head">
+      <div className="page-head has-panel">
         <h1>实验室</h1>
         <p>批量跑"场景 × 策略 × 随机种子"，按种子取均值和标准差。这里的数字和图可以直接放进论文；每个人可以挑自己关心的场景和指标出自己的图。</p>
+        {/* 一颗灯一次仿真：行 = 场景（× 负载档），列 = 策略 × 种子；运行中按真实进度点亮 */}
+        <LedMatrix rows={job ? job.spec.scenarios.length * Math.max(1, job.spec.loads.length) : scen.length * Math.max(1, nLoads)}
+          cols={job ? job.spec.policies.length * job.spec.seeds.length : pols.length * seeds}
+          done={job ? job.done : 0} running={running}
+          caption={job ? `${job.spec.scenarios.length} 场景 × ${job.spec.policies.length} 策略 × ${job.spec.seeds.length} 种子` : `${scen.length} 场景 × ${pols.length} 策略 × ${seeds} 种子`} />
       </div>
       {meta && (
         <section className="config plate" aria-label="实验配置">

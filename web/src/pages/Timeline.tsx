@@ -3,6 +3,7 @@ import type * as echarts from 'echarts'
 import { useCallback, useMemo, useState } from 'react'
 
 import { useApp, useMeta, useReplays } from '../app-state'
+import { LogicAnalyzer } from '../components/viz/HeadPanels'
 import { Chart, baseOption, cssVar, groupCss, timeAxis } from '../charts'
 import { GROUP_ORDER, STATUS_LABEL, TYPE_LABEL, clock, dur } from '../theme'
 import type { Explain, Replay } from '../types'
@@ -19,12 +20,15 @@ export function TimelinePage() {
   const [picked, setPicked] = useState<number | null>(null)
   const { data, loading, error } = useReplays(scenario, [policy])
   const r = data?.[0]
+  // 逻辑分析仪：看选中的任务；没选时挑被抢占加迁移次数最多的那个，最能说明问题
+  const scoped = r && (picked != null ? r.jobs.find((j) => j.id === picked) : [...r.jobs].sort((a, b) => b.preempts + b.migrations - (a.preempts + a.migrations))[0])
 
   return (
     <div className="page-body wide">
-      <div className="page-head">
+      <div className="page-head has-panel">
         <h1>调度轨迹</h1>
         <p>GPU 任务不是普通进程：启动要加载环境和数据，被抢占要先存 checkpoint，换到别的卡还得重新加载。这里把每个任务在卡与卡之间的流动完整画出来，点一行看它的全部经历。</p>
+        <LogicAnalyzer job={scoped} segs={scoped && r ? r.trajectories[String(scoped.id)] ?? [] : []} />
       </div>
       <div className="controls">
         <label className="field">
