@@ -6,10 +6,11 @@ import { fetchReplay, useApp, useMeta, useTick } from '../app-state'
 import { Drawer } from '../components/Drawer'
 import { Launch } from '../components/Launch'
 import { Board, Director, Legend, MiniCharts, Ticker } from '../components/Panels'
-import { CopyLink, KeyHelp, PlayButton, REPLAY_SPEEDS, SpeedSeg, replayMarks, tickerMarks, useShortcuts } from '../components/Transport'
+import { CopyLink, KeyHelp, PlayButton, REPLAY_SPEEDS, ScrollTopOnMount, SpeedSeg, replayMarks, tickerMarks, useShortcuts } from '../components/Transport'
 import { Popover } from '../components/viz/Chip'
 import { Scrubber } from '../components/viz/Scrubber'
 import { useLiveFeed } from '../live'
+import { ROOM_FRAC } from '../stage/Stage'
 import { StageView } from '../stage/StageView'
 import { ClusterStore, ReplayPlayer } from '../store'
 import type { Meta, Replay } from '../types'
@@ -131,6 +132,12 @@ function LiveView({ meta, store, live, feed, replay, engine, setEngine, selected
   const scenario = live ? hdr?.scenario ?? '' : replay?.r.scenario ?? ''
   const scTitle = meta.scenarios.find((s) => s.name === scenario)?.title ?? scenario
   const redraw = () => force((x) => x + 1)
+  // 窄屏下舞台横向滚动：默认把机柜左沿对齐到视口，先看到卡在谁手里，而不是空的排队槽
+  const wrap = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const w = wrap.current
+    if (w && w.scrollWidth > w.clientWidth) w.scrollLeft = w.scrollWidth * ROOM_FRAC - 8
+  }, [])
 
   const seek = (t: number) => {
     if (!player) return
@@ -162,12 +169,13 @@ function LiveView({ meta, store, live, feed, replay, engine, setEngine, selected
 
   return (
     <div className="live">
+      <ScrollTopOnMount />
       <Board
         store={store}
         title={store.policyLabel || (live ? hdr?.engines[engine]?.policy ?? '' : '')}
         sub={<><span className={'mode' + (live ? ' on' : '')}>{live ? '实时仿真' : '离线回放'}</span>{scTitle}</>}
       />
-      <div className="stage-wrap">
+      <div className="stage-wrap" ref={wrap}>
         <div className="stage-box">
           <StageView store={store} palette={palette} selected={selected} onSelect={setSelected} onFrame={onFrame} />
         </div>

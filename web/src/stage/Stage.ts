@@ -36,6 +36,8 @@ const CELLS_X = ROOM_X + RAIL_W + LABEL_W
 const CELLS_R = ROOM_R - RAIL_W - 10
 const STARVE_S = 2 * 3600
 const U_PER_NODE = 4
+/** 机柜左沿在舞台宽度中的比例：窄屏横向滚动时用它把机柜对齐到视口左边 */
+export const ROOM_FRAC = ROOM_X / W
 
 type Pt = { x: number; y: number }
 type Rect = { x: number; y: number; w: number; h: number }

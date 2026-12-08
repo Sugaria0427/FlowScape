@@ -101,3 +101,15 @@ export function KeyHelp({ extra = [] }: { extra?: [string, string][] }) {
     </Popover>
   )
 }
+
+/**
+ * 从启动面板切到大屏时把页面滚回顶部：手机上启动面板很长，滚到底点了“离线回放”之后
+ * 滚动容器会保留原来的位置，大屏的状态牌就停在视口上方
+ */
+export function ScrollTopOnMount() {
+  const el = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    el.current?.closest('.page')?.scrollTo(0, 0)
+  }, [])
+  return <span ref={el} hidden />
+}

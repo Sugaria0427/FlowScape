@@ -6,7 +6,7 @@ import { Chart, baseOption, cssVar, timeAxis } from '../charts'
 import { Drawer } from '../components/Drawer'
 import { Launch } from '../components/Launch'
 import { Clock } from '../components/Panels'
-import { CopyLink, KeyHelp, PlayButton, REPLAY_SPEEDS, SpeedSeg, replayMarks, useShortcuts } from '../components/Transport'
+import { CopyLink, KeyHelp, PlayButton, REPLAY_SPEEDS, ScrollTopOnMount, SpeedSeg, replayMarks, useShortcuts } from '../components/Transport'
 import { Scrubber } from '../components/viz/Scrubber'
 import { TugRow, winner } from '../components/viz/TugRow'
 import { useLiveFeed } from '../live'
@@ -121,6 +121,7 @@ export function DuelPage() {
 
   return (
     <div className="duel">
+      <ScrollTopOnMount />
       <header className="duel-head">
         <Clock t={A.store.t} />
         <div className="side-name a"><strong>{A.label}</strong><span>上方</span></div>
