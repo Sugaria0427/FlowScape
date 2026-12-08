@@ -35,21 +35,31 @@ export function LabPage() {
   const [metric, setMetric] = useState('avg_wait_min')
   const timer = useRef<number | undefined>(undefined)
 
+  const [recent, setRecent] = useState<LabJob[] | null>(null)
+
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  // 深链接：/lab?job=<实验编号> 打开已有实验结果
-  useEffect(() => {
-    const id = new URLSearchParams(location.search).get('job')
-    if (!id) return
+  // 打开已有实验：表单同步成该实验的配置，避免显示的勾选与结果不符
+  const open = (id: string) => {
+    setErr('')
     api.labJob(id).then((j) => {
-      // 表单同步成该实验的配置，避免显示的勾选与结果不符
       setScen(j.spec.scenarios)
       setPols(j.spec.policies)
       setSeeds(j.spec.seeds.length)
       setLoads(j.spec.loads.filter((x) => x != null).join(','))
       poll(id)
     }).catch((e) => setErr(`找不到实验 ${id}：${e.message}（网关重启后实验记录会清空）`))
+  }
+  // 深链接：/lab?job=<实验编号> 打开已有实验结果
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('job')
+    if (id) open(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // 最近运行：进入页面时和每次实验结束后刷新
+  useEffect(() => {
+    if (job?.status === 'running') return
+    api.labJobs().then((js) => setRecent([...js].reverse())).catch(() => setRecent([]))
+  }, [job?.status])
 
   const poll = (id: string) => {
     api.labJob(id).then((j) => {
@@ -118,8 +128,33 @@ export function LabPage() {
           {job?.status === 'error' && <p className="error">实验出错：{job.error}</p>}
         </section>
       )}
-      {job?.status === 'done' && job.table && meta && <Results job={job} meta={meta} metric={metric} setMetric={setMetric} />}
+      {job?.status === 'done' && job.table && meta
+        ? <Results job={job} meta={meta} metric={metric} setMetric={setMetric} />
+        : !running && meta && recent && <Recent jobs={recent} meta={meta} onOpen={open} />}
     </div>
+  )
+}
+
+/** 还没有结果可看时：列出本次网关启动以来跑过的实验，点一下载入 */
+function Recent({ jobs, meta, onOpen }: { jobs: LabJob[]; meta: Meta; onOpen: (id: string) => void }) {
+  const title = (n: string) => meta.scenarios.find((s) => s.name === n)?.title ?? n
+  const pol = (n: string) => shortLabel(meta.presets.find((p) => p.name === n)?.label ?? n)
+  if (!jobs.length) return <p className="lab-empty">选好场景和策略，点“运行”，名次矩阵、误差点图和结果表会出现在这里。</p>
+  return (
+    <section className="section recent">
+      <header><h2>最近运行</h2><span className="sub">本次网关启动以来跑过的实验，点一条载入结果；网关重启后会清空。</span></header>
+      <ul>
+        {jobs.map((j) => (
+          <li key={j.id}>
+            <button type="button" onClick={() => onOpen(j.id)} disabled={j.status !== 'done'}>
+              <span className="recent-what">{j.spec.scenarios.map(title).join('、')}</span>
+              <span className="muted">{j.spec.policies.length <= 3 ? j.spec.policies.map(pol).join('、') : `${j.spec.policies.length} 个策略`} × {j.spec.seeds.length} 个种子{j.spec.loads.some((x) => x != null) ? ` × ${j.spec.loads.length} 档负载` : ''}</span>
+              <span className={'recent-st num' + (j.status === 'error' ? ' bad' : '')}>{j.status === 'done' ? `${j.total} 次，用时 ${j.elapsed_s} 秒` : j.status === 'error' ? '出错' : `${j.done} / ${j.total}`}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -230,7 +265,8 @@ function Results({ job, meta, metric, setMetric }: { job: LabJob; meta: Meta; me
       title: scenarios.map((s, i) => ({ text: sl(s), left: grids[i].left, top: `${parseFloat(grids[i].top) - 6}%`, textStyle: { fontSize: 13, fontWeight: 600, color: cssVar('--ink') } })),
       grid: grids,
       tooltip: { ...(base.tooltip as object), trigger: 'item', formatter: (p: { data: { v: { mean: number; std: number }; p: string } }) => `${pl(p.data.p)}<br/>${fmt(p.data.v.mean)} ± ${fmt(p.data.v.std)}` },
-      xAxis: scenarios.map((_, i) => ({ ...(base.xAxis as object), gridIndex: i, type: 'value', splitNumber: 3, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: cssVar('--rail-2'), type: 'dashed' } }, axisLabel: { color: ink2, fontFamily: cssVar('--num'), formatter: (v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : String(+v.toFixed(2))) } })),
+      // 点图比的是点与点的距离，不需要零基线：按数据范围取轴，差距才看得出来
+      xAxis: scenarios.map((_, i) => ({ ...(base.xAxis as object), gridIndex: i, type: 'value', scale: true, splitNumber: 3, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: cssVar('--rail-2'), type: 'dashed' } }, axisLabel: { color: ink2, fontFamily: cssVar('--num'), formatter: (v: number) => String(+v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2)) } })),
       yAxis: scenarios.map((_, i) => ({ gridIndex: i, type: 'category', inverse: true, data: order[i].map(pl), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: cssVar('--ink'), fontSize: 12 } })),
       series: scenarios.flatMap((s, i) => [
         {

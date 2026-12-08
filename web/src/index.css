@@ -603,3 +603,15 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 .acc-key b { margin-left: auto; font-weight: 600; font-size: 15px; }
 .acc-key span { font-size: var(--fs-xs); width: 30px; text-align: right; }
 @media (max-width: 1100px) { .tl-body.with-card { grid-template-columns: 1fr; } .drawer.static { position: static; max-height: none; } }
+
+/* 实验室：还没有结果时的最近运行与引导 */
+.lab-empty { margin: 28px 0 0; color: var(--ink-2); }
+.recent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.recent button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: baseline; padding: 10px 14px; text-align: left; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rail-2); border-radius: 6px; cursor: pointer; }
+.recent button:hover:not(:disabled) { border-color: var(--rail); }
+.recent button:focus-visible { outline: 2px solid var(--uid); outline-offset: 2px; }
+.recent button:disabled { cursor: default; opacity: 0.6; }
+.recent-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.recent-st { color: var(--ink-2); font-size: var(--fs-md); }
+.recent-st.bad { color: var(--critical); }
+@media (max-width: 720px) { .recent button { grid-template-columns: 1fr; gap: 2px; } }
