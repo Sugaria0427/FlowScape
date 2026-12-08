@@ -147,3 +147,21 @@ def test_shm_reader_against_real_daemon():
         reader.detach()
     assert not SHM_PATH.exists()
     assert Path(run / "state-0.json").exists()
+
+
+def test_hub_series_samples_every_five_sim_minutes():
+    from gateway.app import SERIES_STEP_S, Hub
+
+    hub = Hub()
+
+    def snap(t):
+        return {"t": t, "kpi": {"util": 0.5, "queue": 3}, "groups": {"nlp": {"held": 2.0, "pending_jobs": 1}}}
+
+    for t in range(0, 3600, 60):
+        hub._sample(0, snap(t))
+    q = hub.series[0]
+    assert len(q) == 3600 // SERIES_STEP_S
+    assert q[0]["groups"]["nlp"] == {"held": 2.0, "pending": 1}
+    hub._sample(0, snap(10))  # 时钟倒退：新一轮仿真，旧历史作废
+    assert [s["t"] for s in hub.series[0]] == [10]
+    assert "series" in hub.init_message()
