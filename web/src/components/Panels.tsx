@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 
 import { useApp } from '../app-state'
+import { useRollIn } from '../motion'
 import { Chart, baseOption, bucketMean, cssVar, groupCss, timeAxis } from '../charts'
 import type { ClusterStore } from '../store'
 import { clock } from '../theme'
@@ -32,6 +33,9 @@ export function Board({ store, title, sub, paused }: { store: ClusterStore; titl
   const hourAgo = recent.find((s) => s.t >= store.t - 3600)
   const dq = hourAgo ? k.queue - hourAgo.queue : 0
   const worst = gs.reduce((a, b) => (b.satNow < a.satNow ? b : a), gs[0])
+  // 首次亮屏：各读数像仪表一样从 0 滚到当前值，从左到右错开一点
+  const rollP = useRollIn(1, 1100)
+  const roll = (v: number, i: number) => v * Math.min(1, Math.max(0, rollP * 1.5 - i * 0.12))
   return (
     <header className="board">
       <div className="board-id">
@@ -43,7 +47,7 @@ export function Board({ store, title, sub, paused }: { store: ClusterStore; titl
       </div>
       <div className="metric">
         <span className="m-l">占卡率</span>
-        <span className="m-v num">{(k.util * 100).toFixed(0)}<small>%</small></span>
+        <span className="m-v num">{Math.round(roll(k.util * 100, 0))}<small>%</small></span>
         <div className="m-viz">
           <GpuStrip store={store} width={236} height={24} />
           <span className="m-note">{healthy < store.gpus.size ? `${store.gpus.size - healthy} 张卡故障，` : ''}{k.running} 个任务在跑</span>
@@ -51,7 +55,7 @@ export function Board({ store, title, sub, paused }: { store: ClusterStore; titl
       </div>
       <div className="metric">
         <span className="m-l">排队中</span>
-        <span className="m-v num">{k.queue}<small>个</small></span>
+        <span className="m-v num">{Math.round(roll(k.queue, 1))}<small>个</small></span>
         <div className="m-viz">
           <Sparkline points={qpts} width={150} height={26} label="近 6 小时排队任务数" />
           <span className="m-note">平均等待 {k.avgWaitMin.toFixed(0)} 分钟{hourAgo ? `，1 小时内${dq === 0 ? '持平' : dq > 0 ? ` ↑${dq}` : ` ↓${-dq}`}` : ''}</span>
@@ -59,17 +63,17 @@ export function Board({ store, title, sub, paused }: { store: ClusterStore; titl
       </div>
       <div className="metric">
         <span className="m-l">组间公平 Jain</span>
-        <span className="m-v num">{k.jain.toFixed(3)}</span>
+        <span className="m-v num">{roll(k.jain, 2).toFixed(3)}</span>
         <div className="m-viz">
           <SatBars groups={gs} height={24} />
           <span className="m-note">{worst && worst.satNow < 0.999 ? `最吃亏：${worst.name} ${(worst.satNow * 100).toFixed(0)}%` : '各组保底份额都已满足'}</span>
         </div>
       </div>
       <dl className="board-minor">
-        <div><dt>吞吐</dt><dd className="num">{k.throughputH.toFixed(1)}<small> 个/时</small></dd></div>
-        <div><dt>已完成</dt><dd className="num">{k.done}</dd></div>
+        <div><dt>吞吐</dt><dd className="num">{roll(k.throughputH, 3).toFixed(1)}<small> 个/时</small></dd></div>
+        <div><dt>已完成</dt><dd className="num">{Math.round(roll(k.done, 3))}</dd></div>
         <div className={k.ddlMissed > 0 ? 'bad' : ''}><dt>DDL 错过</dt><dd className="num">{k.ddlMissed > 0 && <Warn />}{k.ddlMissed}</dd></div>
-        <div><dt>抢占</dt><dd className="num">{k.preempts}</dd></div>
+        <div><dt>抢占</dt><dd className="num">{Math.round(roll(k.preempts, 3))}</dd></div>
       </dl>
     </header>
   )

@@ -451,9 +451,17 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 .side-name strong { font-size: var(--fs-xl); }
 .side-name span { font-size: var(--fs-xs); color: var(--ink-2); }
 .side-name.a { text-align: right; }
-.tally { display: flex; align-items: baseline; gap: 10px; font-size: 56px; font-weight: 700; line-height: 1; color: var(--muted); }
-.tally i { font-style: normal; font-size: 40px; color: var(--rail); }
-.tally .lead { color: var(--ink); text-decoration: underline 4px var(--uid); text-underline-offset: 8px; }
+.tally { display: flex; align-items: center; gap: 10px; font-size: 52px; font-weight: 700; line-height: 1; color: var(--muted); }
+.tally i { font-style: normal; font-size: 36px; color: var(--rail); }
+/* 翻牌计分器：深色牌面、中间一道缝；领先一方牌面底边亮 UID 蓝灯条 */
+.flap {
+  position: relative; display: grid; place-items: center; min-width: 54px; padding: 6px 8px 7px; border-radius: 4px;
+  background: linear-gradient(to bottom, var(--well) calc(50% - 1px), var(--lo) calc(50% - 1px) calc(50% + 1px), var(--well) calc(50% + 1px));
+  box-shadow: inset 0 1px 0 var(--hi), 0 2px 4px var(--lo); perspective: 240px;
+}
+.flap b { display: block; font-weight: 700; transform-origin: 50% 50%; animation: flap 0.42s cubic-bezier(0.3, 0, 0.3, 1.3) both; backface-visibility: hidden; }
+.flap.lead { color: var(--ink); box-shadow: inset 0 1px 0 var(--hi), inset 0 -3px 0 var(--uid), 0 2px 4px var(--lo); }
+@keyframes flap { 0% { transform: rotateX(-88deg); opacity: 0.4; } 100% { transform: rotateX(0); opacity: 1; } }
 .tally-note { grid-column: 2 / 5; justify-self: center; margin: 2px 0 0; font-size: var(--fs-xs); color: var(--ink-2); }
 .duel-head .clock { grid-row: 1 / 3; }
 .duel-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
@@ -654,3 +662,37 @@ table.cands th { color: var(--ink-2); font-weight: 500; }
 /* 场景排班条：选中时从左往右扫出，像示波器的一次扫描 */
 @keyframes sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .sc.on .sc-strip svg { animation: sweep 0.6s cubic-bezier(0.3, 0, 0.2, 1) both; }
+/* ---------- 页头设备面板（公平性 VU 表、轨迹逻辑分析仪、实验室 LED 矩阵） ---------- */
+/* 第三行吸收面板多出来的高度，标题和正文位置不被撑开 */
+.page-head.has-panel { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; column-gap: 48px; }
+.page-head.has-panel > :not(.head-panel) { grid-column: 1; }
+.page-head.has-panel > .head-panel { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+.head-panel { display: block; max-width: 100%; height: auto; filter: drop-shadow(0 2px 3px var(--lo)); }
+.head-panel .silk { font-size: 11px; font-weight: 700; fill: var(--ink-2); letter-spacing: 0.3px; }
+.head-panel .silk.small { font-size: 10px; font-weight: 500; }
+.vu-scale { fill: none; stroke: color-mix(in srgb, var(--vfd) 45%, transparent); stroke-width: 1.5; }
+.vu-scale.ok { stroke: color-mix(in srgb, var(--vfd) 75%, transparent); }
+.vu-scale.bad { stroke: var(--critical); stroke-width: 2.5; }
+.vu-tick { stroke: color-mix(in srgb, var(--vfd) 70%, transparent); stroke-width: 1.2; }
+/* 指针：带过冲的弹簧式摆动，像真表头 */
+.vu-needle { transition: transform 1.3s cubic-bezier(0.34, 1.45, 0.5, 1); }
+.vu-needle path { stroke: #f3f2ec; stroke-width: 1.6; stroke-linecap: round; }
+.vu-read { font-family: var(--num); font-size: 12px; font-weight: 600; fill: var(--vfd); }
+.la-grid { stroke: color-mix(in srgb, var(--vfd) 12%, transparent); stroke-width: 1; }
+.la-trace { fill: none; stroke: var(--vfd); stroke-width: 1.5; stroke-linejoin: round; filter: drop-shadow(0 0 2px color-mix(in srgb, var(--vfd) 60%, transparent)); }
+.la-trace.bad { stroke: var(--critical); filter: none; }
+/* 扫描：波形从左往右显现，光标跟着扫过去然后消失 */
+.la-sweep .la-trace { animation: sweep 1.4s linear both; }
+.la-cursor { stroke: var(--warning); stroke-width: 1; animation: la-cursor 1.4s linear both; }
+@keyframes la-cursor { from { transform: translateX(0); opacity: 1; } 95% { opacity: 1; } to { transform: translateX(382px); opacity: 0; } }
+.led-cell { fill: var(--well); stroke: var(--lo); stroke-width: 0.5; }
+.led-cell.on { fill: var(--run); animation: power-on 0.4s steps(1, end) both; }
+.led-cell.busy { fill: var(--warning); animation: vfd-busy 0.6s steps(1, end) infinite; }
+@keyframes vfd-busy { 50% { fill: var(--well); } }
+@media (max-width: 1100px) {
+  .page-head.has-panel { grid-template-columns: minmax(0, 1fr); }
+  .page-head.has-panel > .head-panel { grid-column: 1; grid-row: auto; }
+}
+.la-fill { fill: color-mix(in srgb, var(--vfd) 16%, transparent); }
+.la-fill.bad { fill: color-mix(in srgb, var(--critical) 30%, transparent); }
+.la-sweep .la-fill { animation: sweep 1.4s linear both; }

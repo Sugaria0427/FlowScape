@@ -126,7 +126,8 @@ export function DuelPage() {
         <Clock t={A.store.t} />
         <div className="side-name a"><strong>{A.label}</strong><span>上方</span></div>
         <div className="tally num" aria-label={`比分 ${aw} 比 ${bw}`}>
-          <span className={aw > bw ? 'lead' : ''}>{aw}</span><i>:</i><span className={bw > aw ? 'lead' : ''}>{bw}</span>
+          {/* 翻牌：key 随分数变化，分数一变整块翻下来 */}
+          <span className={'flap' + (aw > bw ? ' lead' : '')}><b key={aw}>{aw}</b></span><i>:</i><span className={'flap' + (bw > aw ? ' lead' : '')}><b key={bw}>{bw}</b></span>
         </div>
         <div className="side-name b"><strong>{B.label}</strong><span>下方</span></div>
         <p className="tally-note">按右侧 {rows.length} 项指标逐项比，谁好谁得一分</p>
