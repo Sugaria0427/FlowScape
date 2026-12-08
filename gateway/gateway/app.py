@@ -44,6 +44,8 @@ class Hub:
         self.hdr: dict | None = None
         self.snaps: dict[int, dict] = {}
         self.recent: dict[int, deque] = {}
+        # 每个引擎的指标历史（按仿真时间抽样），新连上的页面据此补全走势图
+        self.series: dict[int, deque] = {}
         self.dropped = 0
         self._last_attach = 0.0
         self._last_hdr = 0.0
@@ -64,7 +66,15 @@ class Hub:
 
     def init_message(self) -> dict:
         return {"type": "init", "hdr": self.hdr, "snaps": self.snaps,
-                "events": {e: list(q) for e, q in self.recent.items()}, "online": self.hdr is not None}
+                "events": {e: list(q) for e, q in self.recent.items()},
+                "series": {e: list(q) for e, q in self.series.items()}, "online": self.hdr is not None}
+
+    def _sample(self, e: int, snap: dict) -> None:
+        q = self.series.setdefault(e, deque(maxlen=SERIES_MAX))
+        if q and snap["t"] < q[-1]["t"]:
+            q.clear()  # 仿真时钟倒退：守护进程换了一轮，旧历史作废
+        if not q or snap["t"] - q[-1]["t"] >= SERIES_STEP_S:
+            q.append(series_sample(snap))
 
     async def pump(self) -> None:
         while True:
@@ -85,11 +95,11 @@ class Hub:
             self._last_attach = now
             if not r.attach():
                 if was or self.hdr is not None:
-                    self.hdr, self.snaps, self.recent = None, {}, {}
+                    self.hdr, self.snaps, self.recent, self.series = None, {}, {}, {}
                     await self.broadcast({"type": "offline"})
                 return
             if not was:
-                self.snaps, self.recent = {}, {}
+                self.snaps, self.recent, self.series = {}, {}, {}
                 await self.broadcast({"type": "online"})
         hdr = r.header()
         if hdr is None:
@@ -114,7 +124,20 @@ class Hub:
             snap = r.read_snapshot(e)
             if snap is not None:
                 self.snaps[e] = snap
+                self._sample(e, snap)
                 await self.broadcast({"type": "snap", "e": e, "data": snap})
+
+
+SERIES_STEP_S = 300  # 每 5 分钟仿真时间留一个样本
+SERIES_MAX = 2016  # 7 天
+
+
+def series_sample(snap: dict) -> dict:
+    """快照里画走势图要用的部分，字段与前端 TimeSample 对应"""
+    k = snap.get("kpi", {})
+    return {"t": snap["t"], "util": k.get("util", 0), "eff_util": k.get("eff_util", 0), "queue": k.get("queue", 0),
+            "running": k.get("running", 0),
+            "groups": {gid: {"held": g.get("held", 0), "pending": g.get("pending_jobs", 0)} for gid, g in snap.get("groups", {}).items()}}
 
 
 def _pid_alive(pid: int) -> bool:

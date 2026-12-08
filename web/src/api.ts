@@ -51,8 +51,18 @@ export interface LabJob {
 }
 
 /** 实时 WebSocket：自动重连；按引擎号分发事件与快照 */
+/** 网关按仿真时间抽样保存的指标历史（每 5 分钟一个），新连上的页面用它补全走势图 */
+export interface LiveSample {
+  t: number
+  util: number
+  eff_util: number
+  queue: number
+  running: number
+  groups: Record<string, { held: number; pending: number }>
+}
+
 export type LiveMsg =
-  | { type: 'init'; hdr: DaemonHdr | null; snaps: Record<string, Snapshot>; events: Record<string, SimEvent[]>; online: boolean }
+  | { type: 'init'; hdr: DaemonHdr | null; snaps: Record<string, Snapshot>; events: Record<string, SimEvent[]>; series?: Record<string, LiveSample[]>; online: boolean }
   | { type: 'hdr'; hdr: DaemonHdr }
   | { type: 'events'; e: number; items: SimEvent[] }
   | { type: 'snap'; e: number; data: Snapshot }

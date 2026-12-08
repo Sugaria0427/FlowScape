@@ -428,7 +428,10 @@ export class ClusterStore {
     this.policyState = s.policy_state ?? null
     const heldMap: TimeSample['groups'] = {}
     for (const [gid, g] of Object.entries(s.groups)) heldMap[gid] = { held: g.held, pending: g.pending_jobs, pending_gpus: 0, attained_h: 0 }
-    this.series.push({ t: s.t, util: s.kpi.util, eff_util: s.kpi.eff_util, queue: s.kpi.queue, running: s.kpi.running, pending_gpus: 0, groups: heldMap, policy_state: s.policy_state })
+    // 快照很密（高倍速下每几十秒仿真时间一张），走势图每仿真分钟留一个点就够
+    const last = this.series[this.series.length - 1]
+    if (!last || s.t - last.t >= 60 || s.t < last.t)
+      this.series.push({ t: s.t, util: s.kpi.util, eff_util: s.kpi.eff_util, queue: s.kpi.queue, running: s.kpi.running, pending_gpus: 0, groups: heldMap, policy_state: s.policy_state })
     if (this.series.length > 3000) this.series.splice(0, this.series.length - 3000)
     this.version++
   }
