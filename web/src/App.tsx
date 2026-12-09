@@ -1,15 +1,37 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { Link, NavLink, Route, Routes } from 'react-router-dom'
 
 import { useApp } from './app-state'
 
 // 各页面按需加载：打开指挥中心时不必下载实验室、公平性等页面的 ECharts 代码
-const LivePage = lazy(() => import('./pages/Live').then((m) => ({ default: m.LivePage })))
-const DuelPage = lazy(() => import('./pages/Duel').then((m) => ({ default: m.DuelPage })))
-const FairnessPage = lazy(() => import('./pages/Fairness').then((m) => ({ default: m.FairnessPage })))
-const TimelinePage = lazy(() => import('./pages/Timeline').then((m) => ({ default: m.TimelinePage })))
-const LabPage = lazy(() => import('./pages/Lab').then((m) => ({ default: m.LabPage })))
-const ClusterPage = lazy(() => import('./pages/Cluster').then((m) => ({ default: m.ClusterPage })))
+const loaders = {
+  live: () => import('./pages/Live'),
+  duel: () => import('./pages/Duel'),
+  fairness: () => import('./pages/Fairness'),
+  timeline: () => import('./pages/Timeline'),
+  lab: () => import('./pages/Lab'),
+  cluster: () => import('./pages/Cluster'),
+}
+const LivePage = lazy(() => loaders.live().then((m) => ({ default: m.LivePage })))
+const DuelPage = lazy(() => loaders.duel().then((m) => ({ default: m.DuelPage })))
+const FairnessPage = lazy(() => loaders.fairness().then((m) => ({ default: m.FairnessPage })))
+const TimelinePage = lazy(() => loaders.timeline().then((m) => ({ default: m.TimelinePage })))
+const LabPage = lazy(() => loaders.lab().then((m) => ({ default: m.LabPage })))
+const ClusterPage = lazy(() => loaders.cluster().then((m) => ({ default: m.ClusterPage })))
+
+/** 首屏之后趁浏览器空闲把其余页面的代码先取回来：切页时不再闪一下"正在加载页面" */
+function usePrefetchPages() {
+  useEffect(() => {
+    const run = () => Object.values(loaders).forEach((load) => load().catch(() => {}))
+    // Safari 没有 requestIdleCallback，退回延时
+    if ('requestIdleCallback' in window) {
+      const id = requestIdleCallback(run)
+      return () => cancelIdleCallback(id)
+    }
+    const id = setTimeout(run, 1500)
+    return () => clearTimeout(id)
+  }, [])
+}
 
 const LINKS: [string, string][] = [
   ['/', '指挥中心'],
@@ -22,6 +44,7 @@ const LINKS: [string, string][] = [
 
 export default function App() {
   const { theme, toggleTheme } = useApp()
+  usePrefetchPages()
   return (
     <div className="shell">
       <nav className="nav" aria-label="主导航">
