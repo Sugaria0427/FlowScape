@@ -80,6 +80,8 @@ body {
 
 .deck {
   position: relative;
+  /* fitStage() scales the full canvas. Flex shrinking would crop its right edge. */
+  flex: none;
   width: 1600px;
   height: 900px;
   transform-origin: center center;
