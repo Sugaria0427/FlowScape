@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowScape · 智能软件工程项目答辩</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="stage-viewport" id="viewport">
+    <main class="deck" id="deck">
+
+      <!-- ==================== P1: COVER ==================== -->
+      <section class="slide active" data-slide="1" data-theme="light" data-title="FlowScape 封面">
+        <div class="geo geo-float" style="right:-60px; top:-60px; width:340px; height:340px; border-radius:50%; background:var(--yellow-bright); border:3px solid var(--ink);"></div>
+        <div class="geo geo-float-slow" style="right:210px; top:70px; width:120px; height:120px; border-radius:28px; background:var(--coral); border:3px solid var(--ink); transform:rotate(14deg);"></div>
+        <div class="geo" style="right:64px; top:220px; width:170px; height:170px; border-radius:50%; background:var(--blue); border:3px solid var(--ink);"></div>
+
+        <div class="an d1" style="display:flex; align-items:center; gap:14px;">
+          <span class="pill solid-ink">智能软件工程 · 项目答辩</span>
+          <span class="pill solid-yellow">6 节点 40 卡 · 20 种策略 · 765 次仿真</span>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1.15fr 0.85fr; gap:52px; align-items:end; margin:auto 0;">
+          <div>
+            <h1 class="h1-hero an d2">Flow<span style="color:var(--blue);">Scape</span></h1>
+            <p class="lead an d3" style="margin-top:24px; max-width:740px; font-size:28px; color:var(--ink);">
+              面向实验室多课题组共享场景的<br />
+              <strong>异构 GPU 集群调度仿真与策略对照平台</strong>
+            </p>
+            <div class="an d4" style="margin-top:34px; font-size:21px; font-weight:700; color:var(--ink-2); letter-spacing:0.02em;">
+              <span style="color:var(--ink); font-weight:900;">小组成员：</span>黄帅、马浩博、杜志鸣、龚旭、孙珂豪
+            </div>
+          </div>
+
+          <div class="poster-block an-pop d4" style="padding:26px 28px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+              <strong style="font-size:18px;">6 节点 · 40 张异构显卡</strong>
+              <span class="mono" style="font-size:15px; font-weight:800; color:var(--blue);">≈ 70 V100 当量</span>
+            </div>
+            <div class="gpu-mosaic" id="gpu-mosaic"></div>
+            <div style="display:flex; justify-content:space-between; margin-top:16px; font-size:13.5px; font-weight:700; color:var(--ink-2);">
+              <span><span class="swatch" style="background:var(--blue);"></span>H100 ×8</span>
+              <span><span class="swatch" style="background:var(--violet);"></span>A100 ×16</span>
+              <span><span class="swatch" style="background:var(--yellow-bright);"></span>V100 ×4</span>
+              <span><span class="swatch" style="background:var(--mint);"></span>4090 ×8</span>
+              <span><span class="swatch" style="background:var(--coral);"></span>3090 ×4</span>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P2: PROJECT BACKGROUND ==================== -->
+      <section class="slide theme-white" data-slide="2" data-theme="light" data-title="项目背景：多课题组共享集群的真实矛盾">
+        <div class="geo" style="left:-70px; bottom:-70px; width:210px; height:210px; border-radius:50%; background:var(--yellow-tint);"></div>
+
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--blue);"><span class="kicker-dot" style="background:var(--blue);"></span> 01 · 项目介绍</div>
+            <h1 class="h1-slide" style="margin-top:8px;">6 个课题组，共享 40 张不同代际的显卡</h1>
+          </div>
+          <span class="pill solid-mint">真实实验室场景建模</span>
+        </div>
+
+        <div class="grid-2" style="align-items:stretch; gap:36px; margin:auto 0;">
+          <div class="col" style="gap:18px;">
+            <div class="poster-block tint-coral an-left d2" style="padding:26px 28px;">
+              <div style="display:flex; align-items:baseline; gap:14px;">
+                <span class="mono" style="font-size:28px; font-weight:900; color:var(--coral);">01</span>
+                <div>
+                  <div style="font-size:22px; font-weight:800;">集中提交挤占 vs 硬配额空转</div>
+                  <div style="font-size:17.5px; color:var(--ink-2); margin-top:6px;">不限配额容易饿死其他课题组，配额写死又会浪费夜间闲置算力</div>
+                </div>
+              </div>
+            </div>
+            <div class="poster-block tint-yellow an-left d3" style="padding:26px 28px;">
+              <div style="display:flex; align-items:baseline; gap:14px;">
+                <span class="mono" style="font-size:28px; font-weight:900; color:#c48400;">02</span>
+                <div>
+                  <div style="font-size:22px; font-weight:800;">异构显卡与拓扑错配</div>
+                  <div style="font-size:17.5px; color:var(--ink-2); margin-top:6px;">H100 到 3090 混部，轻量调试占满高端卡、多卡跨节点拖慢同步训练</div>
+                </div>
+              </div>
+            </div>
+            <div class="poster-block tint-blue an-left d4" style="padding:26px 28px;">
+              <div style="display:flex; align-items:baseline; gap:14px;">
+                <span class="mono" style="font-size:28px; font-weight:900; color:var(--blue);">03</span>
+                <div>
+                  <div style="font-size:22px; font-weight:800;">抢占存盘代价高且过程不透明</div>
+                  <div style="font-size:17.5px; color:var(--ink-2); margin-top:6px;">GPU 作业包含启动加载与 checkpoint 存盘成本，需要可追踪、可解释的决策</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="poster-block an-right d3" style="display:flex; flex-direction:column; justify-content:space-between; background:var(--paper);">
+            <div>
+              <div style="font-size:16px; font-weight:800; color:var(--ink-3); letter-spacing:0.08em;">FLOWSCAPE 四层平台</div>
+              <div style="font-size:30px; font-weight:900; margin-top:4px;">可复现、可对照的完整系统</div>
+            </div>
+
+            <div class="col" style="gap:14px; margin:20px 0;">
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 22px; border-radius:14px; background:var(--violet); color:#fff;">
+                <strong style="font-size:19px;">React 19 · PixiJS 8 · ECharts 6</strong>
+                <span style="font-size:15px; opacity:0.92;">6 视窗实时控制台</span>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 22px; border-radius:14px; background:var(--mint); color:#fff;">
+                <strong style="font-size:19px;">FastAPI 共享内存网关</strong>
+                <span style="font-size:15px; opacity:0.92;">mmap + 50ms 推送</span>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 22px; border-radius:14px; background:var(--blue); color:#fff;">
+                <strong style="font-size:19px;">Python 离散事件引擎 gpusim</strong>
+                <span style="font-size:15px; opacity:0.92;">20 策略 + 中文解说</span>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 22px; border-radius:14px; background:var(--ink); color:#fff;">
+                <strong style="font-size:19px;">C11 守护进程 flowscaped</strong>
+                <span style="font-size:15px; opacity:0.88;">真实 Linux IPC / SHM</span>
+              </div>
+            </div>
+
+            <div style="font-size:16px; font-weight:700; color:var(--ink-2);">
+              建模规模：6 节点 40 卡 · 6 课题组 · 5 类作业 · 6 个 48–72h 压力场景
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P3: LIVE DEMO CINEMA ==================== -->
+      <section class="slide" data-slide="3" data-theme="light" data-title="实景功能演示（真机运行动态录屏）" style="padding:36px 64px 56px;">
+        <div class="geo geo-float" style="right:-60px; top:-60px; width:240px; height:240px; border-radius:50%; background:var(--yellow-tint); border:2.5px solid var(--ink);"></div>
+
+        <div class="an d1" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <span class="pill solid-mint" style="font-size:14px; padding:6px 14px;">LIVE DEMO · 真机实录</span>
+            <h2 style="font-size:32px; font-weight:900; color:var(--ink);">FlowScape 动态运行演示</h2>
+          </div>
+          <div style="display:flex; gap:10px;">
+            <span class="pill solid-blue" style="font-size:13.5px; padding:5px 13px;">40 卡实时流动</span>
+            <span class="pill solid-coral" style="font-size:13.5px; padding:5px 13px;">HCFS vs Stride 动态对决</span>
+            <span class="pill solid-yellow" style="font-size:13.5px; padding:5px 13px;">轨迹与亮色切换</span>
+          </div>
+        </div>
+
+        <div class="cinema-frame an-pop d2">
+          <video id="demo-video" muted playsinline controls preload="metadata" poster="assets/flowscape-demo-poster.jpg">
+            <source src="assets/flowscape-demo.mp4" type="video/mp4" />
+          </video>
+        </div>
+      </section>
+
+      <!-- ==================== P4: PART 2 OVERVIEW — STANDARD SE LIFECYCLE ==================== -->
+      <section class="slide theme-white" data-slide="4" data-theme="light" data-title="软件工程开发路线：标准生命周期与增量迭代">
+        <div class="geo geo-float" style="right:-55px; top:-55px; width:280px; height:280px; border-radius:50%; background:var(--blue-tint); border:3px solid var(--blue);"></div>
+        <div class="geo geo-float-slow" style="right:170px; top:68px; width:104px; height:104px; border-radius:24px; background:var(--yellow-bright); border:3px solid var(--ink); transform:rotate(14deg);"></div>
+
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--blue);"><span class="kicker-dot" style="background:var(--blue);"></span> 02 · 软件工程方法实践</div>
+            <h1 class="h1-slide" style="margin-top:8px;">遵循标准软件生命周期，增量迭代推进</h1>
+          </div>
+        </div>
+
+        <div style="margin:auto 0; display:flex; flex-direction:column; gap:28px;">
+          <!-- 4-Phase Standard SE Process Flow -->
+          <div class="grid-4 an d2" style="gap:20px;">
+            <div class="poster-block tint-blue" style="padding:26px 24px; display:flex; flex-direction:column; justify-content:space-between; min-height:290px;">
+              <div>
+                <span class="pill solid-blue" style="font-size:14px; padding:5px 14px;">PHASE 01</span>
+                <div style="font-size:26px; font-weight:900; margin-top:16px;">需求分析</div>
+              </div>
+              <div style="font-size:17px; color:var(--ink-2); line-height:1.6;">
+                调研主流调度系统与真实集群负载，编写需求规格说明书，划分 P0/P1/P2 优先级并设定可量化验收基准。
+              </div>
+            </div>
+
+            <div class="poster-block tint-violet" style="padding:26px 24px; display:flex; flex-direction:column; justify-content:space-between; min-height:290px;">
+              <div>
+                <span class="pill solid-violet" style="font-size:14px; padding:5px 14px;">PHASE 02</span>
+                <div style="font-size:26px; font-weight:900; margin-top:16px;">概要设计</div>
+              </div>
+              <div style="font-size:17px; color:var(--ink-2); line-height:1.6;">
+                完成模块边界划分与核心领域建模，绘制用例、类、时序、状态机与标准 ER 图，冻结跨模块接口契约。
+              </div>
+            </div>
+
+            <div class="poster-block tint-mint" style="padding:26px 24px; display:flex; flex-direction:column; justify-content:space-between; min-height:290px;">
+              <div>
+                <span class="pill solid-mint" style="font-size:14px; padding:5px 14px;">PHASE 03</span>
+                <div style="font-size:26px; font-weight:900; margin-top:16px;">详细设计</div>
+              </div>
+              <div style="font-size:17px; color:var(--ink-2); line-height:1.6;">
+                按代码结构细化配置、引擎、守护进程、网关与控制台四层方案，明确进程通信协议、数据结构与异常恢复策略。
+              </div>
+            </div>
+
+            <div class="poster-block bg-yellow" style="padding:26px 24px; display:flex; flex-direction:column; justify-content:space-between; min-height:290px;">
+              <div>
+                <span class="pill solid-ink" style="font-size:14px; padding:5px 14px;">PHASE 04</span>
+                <div style="font-size:26px; font-weight:900; margin-top:16px;">实现与验证</div>
+              </div>
+              <div style="font-size:17px; font-weight:600; line-height:1.6;">
+                采用特性分支并行开发与代码评审，配合单元测试、集成测试与端到端回归，持续保持设计与代码同步。
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 Core SE Principles Strip -->
+          <div class="grid-3 an d3" style="gap:20px;">
+            <div class="poster-block flat" style="padding:20px 24px; background:var(--paper);">
+              <strong style="font-size:19px; color:var(--blue);">契约先行，消除歧义</strong>
+              <div style="font-size:16px; color:var(--ink-2); margin-top:6px;">每阶段先评审通过规格与接口，再进入下游开发</div>
+            </div>
+            <div class="poster-block flat" style="padding:20px 24px; background:var(--paper);">
+              <strong style="font-size:19px; color:var(--mint);">高内聚、低耦合分层</strong>
+              <div style="font-size:16px; color:var(--ink-2); margin-top:6px;">仿真逻辑、进程托管、接口网关与视图展示严格解耦</div>
+            </div>
+            <div class="poster-block flat" style="padding:20px 24px; background:var(--paper);">
+              <strong style="font-size:19px; color:var(--coral);">需求到测试双向可追溯</strong>
+              <div style="font-size:16px; color:var(--ink-2); margin-top:6px;">每条功能与非功能需求均映射至具体设计与验收用例</div>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P5: REQUIREMENTS ANALYSIS (SURVEY + STANDARD UML USE-CASE DIAGRAM) ==================== -->
+      <section class="slide" data-slide="5" data-theme="light" data-title="需求分析：竞品与负载调研 + 标准 UML 用例图">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--blue);"><span class="kicker-dot" style="background:var(--blue);"></span> 02 · 阶段一 · 需求分析</div>
+            <h1 class="h1-slide" style="margin-top:8px;">需求分析：从工业界调研到系统用例边界</h1>
+          </div>
+          <span class="pill solid-yellow">4 类一手调研 · 4 参与者 · 11 用例</span>
+        </div>
+
+        <div style="display:grid; grid-template-columns:0.86fr 1.14fr; gap:28px; align-items:stretch; margin:auto 0;">
+          <!-- Left: What we surveyed -->
+          <div class="poster-block an-left d2" style="padding:24px 26px; display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="pill solid-blue" style="font-size:14.5px; padding:6px 15px;">我们调研了什么</span>
+              <div style="font-size:23px; font-weight:900; margin-top:12px;">对标真实系统与公开生产轨迹</div>
+            </div>
+
+            <div class="col" style="gap:12px; margin-top:14px;">
+              <div style="padding:14px 18px; border-radius:14px; background:var(--blue-tint); border-left:5px solid var(--blue);">
+                <strong style="font-size:17.5px; color:var(--blue);">Slurm &amp; Kueue</strong>
+                <div style="font-size:15.5px; color:var(--ink-2); margin-top:3px;">剖析 Fair-share、配额借用与回填机制，抽炼“保底 + 弹性借卡 + 优雅回收”需求</div>
+              </div>
+              <div style="padding:14px 18px; border-radius:14px; background:var(--coral-tint); border-left:5px solid var(--coral);">
+                <strong style="font-size:17.5px; color:var(--coral);">Philly &amp; Alibaba GPU Traces</strong>
+                <div style="font-size:15.5px; color:var(--ink-2); margin-top:3px;">分析真实集群的昼夜潮汐、突发刷屏、异构卡型与短调试/长训练混部规律</div>
+              </div>
+              <div style="padding:14px 18px; border-radius:14px; background:var(--mint-tint); border-left:5px solid var(--mint);">
+                <strong style="font-size:17.5px; color:var(--mint);">Batsim 调度仿真框架</strong>
+                <div style="font-size:15.5px; color:var(--ink-2); margin-top:3px;">借鉴确定性离散事件、协议解耦与清单冻结，确立可复现与视角隔离约束</div>
+              </div>
+              <div style="padding:14px 18px; border-radius:14px; background:var(--violet-tint); border-left:5px solid var(--violet);">
+                <strong style="font-size:17.5px; color:var(--violet);">Grafana 可观测性体系</strong>
+                <div style="font-size:15.5px; color:var(--ink-2); margin-top:3px;">参考实时监控与指标面板交互，定义指挥大屏、双策略对决与轨迹回放</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Clean Standard UML Use-Case Diagram (matching uc-overview.png style) -->
+          <div class="poster-block flat an-right d3" style="padding:18px 20px; background:var(--white); border:2px solid var(--ink); display:flex; align-items:center;">
+            <svg viewBox="0 0 820 570" style="width:100%; height:auto;">
+              <defs>
+                <marker id="uc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                  <path d="M1,1 L9,5 L1,9" fill="none" stroke="#64748b" stroke-width="1.6"/>
+                </marker>
+              </defs>
+
+              <!-- System Boundary Rectangle -->
+              <rect x="176" y="16" width="468" height="538" rx="14" fill="#faf7f2" stroke="#111318" stroke-width="2.2"/>
+              <text x="196" y="44" fill="#111318" font-size="17" font-weight="900">FlowScape 集群调度仿真平台</text>
+
+              <!-- ===== LEFT ACTORS (Standard UML Stick Figures) ===== -->
+              <!-- Actor 1: 课题组生成器进程 (top-left) -->
+              <g transform="translate(64, 72)">
+                <circle cx="0" cy="0" r="13" fill="#fff" stroke="#1d4ed8" stroke-width="2.2"/>
+                <line x1="0" y1="13" x2="0" y2="44" stroke="#1d4ed8" stroke-width="2.2"/>
+                <line x1="-18" y1="24" x2="18" y2="24" stroke="#1d4ed8" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="-15" y2="66" stroke="#1d4ed8" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="15" y2="66" stroke="#1d4ed8" stroke-width="2.2"/>
+                <text x="0" y="88" text-anchor="middle" fill="#1d4ed8" font-size="13.5" font-weight="800">生成器进程</text>
+                <text x="0" y="105" text-anchor="middle" fill="#64748b" font-size="11.5">&lt;&lt;system&gt;&gt;</text>
+              </g>
+
+              <!-- Actor 2: 课题组成员 (mid-left) -->
+              <g transform="translate(64, 240)">
+                <circle cx="0" cy="0" r="13" fill="#fff" stroke="#00b377" stroke-width="2.2"/>
+                <line x1="0" y1="13" x2="0" y2="44" stroke="#00b377" stroke-width="2.2"/>
+                <line x1="-18" y1="24" x2="18" y2="24" stroke="#00b377" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="-15" y2="66" stroke="#00b377" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="15" y2="66" stroke="#00b377" stroke-width="2.2"/>
+                <text x="0" y="88" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">课题组成员</text>
+              </g>
+
+              <!-- Actor 3: 实验室管理员 (bottom-left) -->
+              <g transform="translate(64, 412)">
+                <circle cx="0" cy="0" r="13" fill="#fff" stroke="#ff4d2e" stroke-width="2.2"/>
+                <line x1="0" y1="13" x2="0" y2="44" stroke="#ff4d2e" stroke-width="2.2"/>
+                <line x1="-18" y1="24" x2="18" y2="24" stroke="#ff4d2e" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="-15" y2="66" stroke="#ff4d2e" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="15" y2="66" stroke="#ff4d2e" stroke-width="2.2"/>
+                <text x="0" y="88" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">实验室管理员</text>
+              </g>
+
+              <!-- ===== RIGHT ACTOR ===== -->
+              <!-- Actor 4: 答辩观众 / 实验者 (mid-right) -->
+              <g transform="translate(744, 240)">
+                <circle cx="0" cy="0" r="13" fill="#fff" stroke="#6d28d9" stroke-width="2.2"/>
+                <line x1="0" y1="13" x2="0" y2="44" stroke="#6d28d9" stroke-width="2.2"/>
+                <line x1="-18" y1="24" x2="18" y2="24" stroke="#6d28d9" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="-15" y2="66" stroke="#6d28d9" stroke-width="2.2"/>
+                <line x1="0" y1="44" x2="15" y2="66" stroke="#6d28d9" stroke-width="2.2"/>
+                <text x="0" y="88" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">实验者 / 观众</text>
+              </g>
+
+              <!-- ===== ASSOCIATION LINES ===== -->
+              <!-- Generator -> UC1 -->
+              <line x1="88" y1="98" x2="218" y2="96" stroke="#1d4ed8" stroke-width="1.6"/>
+              <!-- Member -> UC2, UC3 -->
+              <line x1="88" y1="258" x2="218" y2="162" stroke="#00b377" stroke-width="1.6"/>
+              <line x1="88" y1="266" x2="218" y2="232" stroke="#00b377" stroke-width="1.6"/>
+              <!-- Admin -> UC4, UC5, UC6, UC7 -->
+              <line x1="88" y1="426" x2="218" y2="306" stroke="#ff4d2e" stroke-width="1.6"/>
+              <line x1="88" y1="436" x2="218" y2="376" stroke="#ff4d2e" stroke-width="1.6"/>
+              <line x1="88" y1="446" x2="218" y2="444" stroke="#ff4d2e" stroke-width="1.6"/>
+              <line x1="88" y1="454" x2="218" y2="510" stroke="#ff4d2e" stroke-width="1.6"/>
+              <!-- Viewer -> UC8, UC9, UC10, UC11 -->
+              <line x1="720" y1="248" x2="612" y2="118" stroke="#6d28d9" stroke-width="1.6"/>
+              <line x1="720" y1="262" x2="612" y2="230" stroke="#6d28d9" stroke-width="1.6"/>
+              <line x1="720" y1="274" x2="612" y2="352" stroke="#6d28d9" stroke-width="1.6"/>
+              <line x1="720" y1="286" x2="612" y2="472" stroke="#6d28d9" stroke-width="1.6"/>
+
+              <!-- Include / Extend dashed UML arrows -->
+              <line x1="482" y1="142" x2="386" y2="214" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#uc-arrow)"/>
+              <rect x="396" y="166" width="84" height="18" rx="4" fill="#faf7f2"/>
+              <text x="438" y="179" text-anchor="middle" fill="#64748b" font-size="11.5" font-weight="700">&lt;&lt;include&gt;&gt;</text>
+
+              <line x1="528" y1="200" x2="528" y2="148" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#uc-arrow)"/>
+              <text x="536" y="179" fill="#64748b" font-size="11.5" font-weight="700">&lt;&lt;extend&gt;&gt;</text>
+
+              <!-- ===== USE CASE OVALS (Left Column inside boundary) ===== -->
+              <ellipse cx="316" cy="96" rx="98" ry="26" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="2"/>
+              <text x="316" y="101" text-anchor="middle" fill="#111318" font-size="13.5" font-weight="800">提交异构 GPU 任务</text>
+
+              <ellipse cx="316" cy="162" rx="98" ry="26" fill="#e5faf2" stroke="#00b377" stroke-width="2"/>
+              <text x="316" y="167" text-anchor="middle" fill="#111318" font-size="13.5" font-weight="800">查看排队与预计等待</text>
+
+              <ellipse cx="316" cy="232" rx="98" ry="28" fill="#e5faf2" stroke="#00b377" stroke-width="2"/>
+              <text x="316" y="230" text-anchor="middle" fill="#111318" font-size="13.5" font-weight="800">查看调度决策解释</text>
+              <text x="316" y="247" text-anchor="middle" fill="#64748b" font-size="11">选卡 / 借卡 / 被抢原因</text>
+
+              <ellipse cx="316" cy="306" rx="98" ry="26" fill="#fff0ec" stroke="#ff4d2e" stroke-width="2"/>
+              <text x="316" y="311" text-anchor="middle" fill="#111318" font-size="13.5" font-weight="800">配置集群与组配额</text>
+
+              <ellipse cx="316" cy="376" rx="98" ry="26" fill="#fff0ec" stroke="#ff4d2e" stroke-width="2"/>
+              <text x="316" y="381" text-anchor="middle" fill="#111318" font-size="13.5" font-weight="800">启停守护进程与倍速</text>
+
+              <ellipse cx="316" cy="444" rx="98" ry="26" fill="#fff0ec" stroke="#ff4d2e" stroke-width="2"/>
+              <text x="316" y="449" text-anchor="middle" fill="#111318" font-size="13.5" font-weight="800">注入突发与节点故障</text>
+
+              <ellipse cx="316" cy="510" rx="98" ry="26" fill="#fff8dc" stroke="#d99700" stroke-width="2"/>
+              <text x="316" y="515" text-anchor="middle" fill="#111318" font-size="13.5" font-weight="800">批量实验与图表导出</text>
+
+              <!-- ===== USE CASE OVALS (Right Column inside boundary) ===== -->
+              <ellipse cx="528" cy="118" rx="86" ry="28" fill="#f2ebff" stroke="#6d28d9" stroke-width="2"/>
+              <text x="528" y="123" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">观看实时调度大屏</text>
+
+              <ellipse cx="528" cy="230" rx="86" ry="28" fill="#f2ebff" stroke="#6d28d9" stroke-width="2"/>
+              <text x="528" y="235" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">双策略同源对决</text>
+
+              <ellipse cx="528" cy="352" rx="86" ry="28" fill="#f2ebff" stroke="#6d28d9" stroke-width="2"/>
+              <text x="528" y="357" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">查看跨卡抢占轨迹</text>
+
+              <ellipse cx="528" cy="472" rx="86" ry="28" fill="#f2ebff" stroke="#6d28d9" stroke-width="2"/>
+              <text x="528" y="477" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">校验输入与复现结果</text>
+            </svg>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P6: HIGH-LEVEL DESIGN — CLEAN UML ER DIAGRAM (er-overview.png STYLE) ==================== -->
+      <section class="slide theme-white" data-slide="6" data-theme="light" data-title="概要设计：实体关系（ER）概念模型图">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--coral);"><span class="kicker-dot" style="background:var(--coral);"></span> 02 · 阶段二 · 概要设计</div>
+            <h1 class="h1-slide" style="margin-top:8px;">实验数据 ER 模型：以“仿真运行”为核心</h1>
+          </div>
+          <span class="pill solid-coral">10 实体 · 视角隔离</span>
+        </div>
+
+        <div class="poster-block flat an-pop d2" style="padding:20px 26px; margin:auto 0; background:var(--white); border:2px solid var(--ink); display:flex; align-items:center;">
+          <svg viewBox="0 0 1380 560" style="width:100%; height:auto;">
+            <!-- Subtle Legend in top-right (matching er-overview.png cleanly, zero clipping) -->
+            <g transform="translate(886, 12)">
+              <rect x="0" y="0" width="52" height="24" fill="#ffffff" stroke="#111318" stroke-width="1.8"/>
+              <text x="62" y="17" fill="#3b4252" font-size="14" font-weight="700">实体</text>
+              <line x1="108" y1="12" x2="162" y2="12" stroke="#111318" stroke-width="1.8"/>
+              <text x="172" y="17" fill="#3b4252" font-size="14" font-weight="700">联系（线旁为联系名）</text>
+              <text x="0" y="46" fill="#1d4ed8" font-size="13" font-weight="700" class="mono">1 恰好一个   0..* 零或多个   1..* 至少一个   0..1 零或一个</text>
+            </g>
+
+            <!-- Soft Tier Hints (ultra-clean minimal pastel corner badges) -->
+            <rect x="20" y="12" width="134" height="28" rx="6" fill="#e8f0ff"/>
+            <text x="87" y="31" text-anchor="middle" fill="#1d4ed8" font-size="13" font-weight="800">蓝色 · 冻结输入</text>
+            <rect x="166" y="12" width="134" height="28" rx="6" fill="#fff0ec"/>
+            <text x="233" y="31" text-anchor="middle" fill="#ff4d2e" font-size="13" font-weight="800">红色 · 真值隔离</text>
+            <rect x="312" y="12" width="134" height="28" rx="6" fill="#e5faf2"/>
+            <text x="379" y="31" text-anchor="middle" fill="#008c5c" font-size="13" font-weight="800">绿色 · 派生结果</text>
+
+            <!-- ==================== CLEAN STRAIGHT RELATIONSHIP LINES ==================== -->
+            <!-- 1. 实验清单 -> 集群平台 (top-left vertical) -->
+            <line x1="130" y1="128" x2="130" y2="248" stroke="#111318" stroke-width="2"/>
+            <text x="142" y="152" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="142" y="236" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="114" y="194" text-anchor="end" fill="#111318" font-size="15.5" font-weight="800">包含平台</text>
+
+            <!-- 2. 实验清单 -> 作业请求 (top horizontal) -->
+            <line x1="226" y1="96" x2="430" y2="96" stroke="#111318" stroke-width="2"/>
+            <text x="242" y="116" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="394" y="116" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">0..*</text>
+            <text x="328" y="84" text-anchor="middle" fill="#111318" font-size="15.5" font-weight="800">冻结请求</text>
+
+            <!-- Vertical Red Dashed Truth Wall between JobRequest & JobTruth (drawn behind label mask) -->
+            <line x1="710" y1="48" x2="710" y2="152" stroke="#ff4d2e" stroke-width="3" stroke-dasharray="7 5"/>
+
+            <!-- 3. 作业请求 -> 作业真值 (across Red Truth Isolation Wall) -->
+            <line x1="612" y1="96" x2="808" y2="96" stroke="#ff4d2e" stroke-width="2.4"/>
+            <text x="626" y="118" fill="#ff4d2e" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="784" y="118" fill="#ff4d2e" font-size="14" font-weight="800" class="mono">1</text>
+            <rect x="648" y="64" width="124" height="24" rx="4" fill="#ffffff"/>
+            <text x="710" y="82" text-anchor="middle" fill="#ff4d2e" font-size="15" font-weight="900">按 job_id 对应</text>
+            <rect x="656" y="136" width="108" height="24" rx="12" fill="#ff4d2e"/>
+            <text x="710" y="153" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="900">调度不可见</text>
+
+            <!-- 4. 实验清单 -> 策略配置 (clean diagonal with offset multiplicity) -->
+            <line x1="196" y1="128" x2="364" y2="254" stroke="#111318" stroke-width="2"/>
+            <text x="192" y="154" text-anchor="end" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="332" y="246" text-anchor="end" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1..*</text>
+            <text x="294" y="190" fill="#111318" font-size="15.5" font-weight="800">绑定策略</text>
+
+            <!-- 5. 实验清单 -> 仿真运行 (focal diagonal with offset multiplicity) -->
+            <line x1="226" y1="112" x2="618" y2="262" stroke="#111318" stroke-width="2"/>
+            <text x="256" y="144" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="596" y="242" text-anchor="end" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1..*</text>
+            <text x="456" y="182" fill="#111318" font-size="15.5" font-weight="800">提供共同输入</text>
+
+            <!-- 6. 策略配置 -> 仿真运行 (center horizontal) -->
+            <line x1="486" y1="286" x2="618" y2="286" stroke="#111318" stroke-width="2"/>
+            <text x="498" y="310" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="582" y="310" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">0..*</text>
+            <text x="552" y="274" text-anchor="middle" fill="#111318" font-size="15.5" font-weight="800">供运行使用</text>
+
+            <!-- 7. 仿真运行 -> 事件记录 (right horizontal) -->
+            <line x1="818" y1="286" x2="962" y2="286" stroke="#111318" stroke-width="2.2"/>
+            <text x="832" y="310" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="926" y="310" fill="#1d4ed8" font-size="14" font-weight="800" class="mono">0..*</text>
+            <text x="890" y="274" text-anchor="middle" fill="#111318" font-size="15.5" font-weight="800">顺序追加</text>
+
+            <!-- 8. 事件记录 -> 卡位分配 (right-bottom vertical) -->
+            <line x1="1064" y1="322" x2="1064" y2="454" stroke="#111318" stroke-width="2"/>
+            <text x="1076" y="346" fill="#008c5c" font-size="14" font-weight="800" class="mono">1..*</text>
+            <text x="1076" y="442" fill="#008c5c" font-size="14" font-weight="800" class="mono">0..1</text>
+            <text x="1048" y="394" text-anchor="end" fill="#111318" font-size="15.5" font-weight="800">起止重建</text>
+
+            <!-- 9. 仿真运行 -> 作业结果 (bottom-left diagonal with clean offset multiplicity) -->
+            <line x1="664" y1="322" x2="472" y2="454" stroke="#111318" stroke-width="2"/>
+            <text x="612" y="344" text-anchor="end" fill="#008c5c" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="514" y="444" text-anchor="start" fill="#008c5c" font-size="14" font-weight="800" class="mono">0..*</text>
+            <text x="542" y="384" text-anchor="end" fill="#111318" font-size="15.5" font-weight="800">重建结果</text>
+
+            <!-- 10. 仿真运行 -> 窗口汇总 (bottom-center vertical) -->
+            <line x1="718" y1="322" x2="718" y2="454" stroke="#111318" stroke-width="2"/>
+            <text x="730" y="346" fill="#008c5c" font-size="14" font-weight="800" class="mono">1</text>
+            <text x="730" y="442" fill="#008c5c" font-size="14" font-weight="800" class="mono">0..*</text>
+            <text x="702" y="394" text-anchor="end" fill="#111318" font-size="15.5" font-weight="800">窗口汇总</text>
+
+            <!-- ==================== 10 CLEAN ENTITY RECTANGLES ==================== -->
+            <!-- Top Row: Frozen Inputs -->
+            <rect x="34" y="64" width="192" height="64" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="2.2"/>
+            <text x="130" y="94" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">实验清单</text>
+            <text x="130" y="116" text-anchor="middle" fill="#1d4ed8" font-size="12.5" font-weight="700" class="mono">ExperimentManifest</text>
+
+            <rect x="430" y="64" width="182" height="64" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="2.2"/>
+            <text x="521" y="94" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">作业请求</text>
+            <text x="521" y="116" text-anchor="middle" fill="#1d4ed8" font-size="12.5" font-weight="700" class="mono">JobRequest</text>
+
+            <rect x="808" y="64" width="182" height="64" fill="#fff0ec" stroke="#ff4d2e" stroke-width="2.4"/>
+            <text x="899" y="94" text-anchor="middle" fill="#ff4d2e" font-size="18" font-weight="900">作业真值</text>
+            <text x="899" y="116" text-anchor="middle" fill="#d9381e" font-size="12.5" font-weight="700" class="mono">JobTruth</text>
+
+            <!-- Middle Row: Platform, PolicySpec, FOCAL Run, Event -->
+            <rect x="40" y="250" width="180" height="64" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="2.2"/>
+            <text x="130" y="280" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">集群平台</text>
+            <text x="130" y="302" text-anchor="middle" fill="#1d4ed8" font-size="12.5" font-weight="700" class="mono">Platform</text>
+
+            <rect x="306" y="254" width="180" height="64" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="2.2"/>
+            <text x="396" y="284" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">策略配置</text>
+            <text x="396" y="306" text-anchor="middle" fill="#1d4ed8" font-size="12.5" font-weight="700" class="mono">PolicySpec</text>
+
+            <!-- FOCAL ENTITY: 仿真运行 (matching highlighted 排课 box in er-overview.png!) -->
+            <rect x="618" y="248" width="200" height="74" fill="#dbeafe" stroke="#1d4ed8" stroke-width="3.2"/>
+            <text x="718" y="282" text-anchor="middle" fill="#1d4ed8" font-size="22" font-weight="900">仿真运行</text>
+            <text x="718" y="306" text-anchor="middle" fill="#1d4ed8" font-size="13.5" font-weight="800" class="mono">Run（核心枢纽）</text>
+
+            <rect x="962" y="254" width="204" height="68" fill="#ffffff" stroke="#111318" stroke-width="2.2"/>
+            <text x="1064" y="285" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">事件记录</text>
+            <text x="1064" y="308" text-anchor="middle" fill="#64748b" font-size="12.5" font-weight="700" class="mono">Event (JSONL)</text>
+
+            <!-- Bottom Row: Derived Results -->
+            <rect x="372" y="454" width="186" height="64" fill="#e5faf2" stroke="#00b377" stroke-width="2.2"/>
+            <text x="465" y="484" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">作业结果</text>
+            <text x="465" y="506" text-anchor="middle" fill="#008c5c" font-size="12.5" font-weight="700" class="mono">JobResult</text>
+
+            <rect x="622" y="454" width="192" height="64" fill="#e5faf2" stroke="#00b377" stroke-width="2.2"/>
+            <text x="718" y="484" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">窗口汇总</text>
+            <text x="718" y="506" text-anchor="middle" fill="#008c5c" font-size="12.5" font-weight="700" class="mono">WindowSummary</text>
+
+            <rect x="968" y="454" width="192" height="64" fill="#e5faf2" stroke="#00b377" stroke-width="2.2"/>
+            <text x="1064" y="484" text-anchor="middle" fill="#111318" font-size="18" font-weight="900">卡位分配</text>
+            <text x="1064" y="506" text-anchor="middle" fill="#008c5c" font-size="12.5" font-weight="700" class="mono">Allocation</text>
+          </svg>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P7: DETAILED DESIGN — PUBLICATION-GRADE ILLUSTRATED ARCHITECTURE (ICML FIG.1 STYLE) ==================== -->
+      <section class="slide" data-slide="7" data-theme="light" data-title="详细设计：FlowScape 闭环系统架构图">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--mint);"><span class="kicker-dot" style="background:var(--mint);"></span> 02 · 阶段三 · 详细设计</div>
+            <h1 class="h1-slide" style="margin-top:8px;">FlowScape 四层闭环架构与进程通信</h1>
+          </div>
+          <span class="pill solid-mint">Linux OS 守护层 · 仿真内核 · 共享内存网关 · 控制台</span>
+        </div>
+
+        <div class="poster-block flat an-pop d2" style="padding:18px 22px; margin:auto 0; background:var(--white); border:2px solid var(--ink); display:flex; align-items:center;">
+          <svg viewBox="0 0 1420 600" style="width:100%; height:auto;">
+            <defs>
+              <marker id="ic-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#111318"/></marker>
+              <marker id="ic-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#1d4ed8"/></marker>
+              <marker id="ic-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#00b377"/></marker>
+              <marker id="ic-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#ff4d2e"/></marker>
+            </defs>
+
+            <!-- ===== TOP FULL-WIDTH RUNTIME BAR (like Environment bar in ICML Fig.1) ===== -->
+            <rect x="24" y="10" width="1372" height="52" rx="12" fill="#e5faf2" stroke="#00b377" stroke-width="2"/>
+            <text x="710" y="42" text-anchor="middle" fill="#0f172a" font-size="18.5" font-weight="900">Linux OS 托管运行时 · C11 守护进程 flowscaped（双 fork · flock 单实例 · sigtimedwait · 子进程崩溃自动拉起）</text>
+
+            <!-- ===== ZONE 1 (LEFT): WORKLOAD GENERATORS & CONFIG ===== -->
+            <rect x="24" y="96" width="236" height="444" rx="16" fill="#eef4ff" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="6 4"/>
+            <text x="142" y="122" text-anchor="middle" fill="#1d4ed8" font-size="15.5" font-weight="900">负载与配置输入</text>
+
+            <!-- Config mini card -->
+            <rect x="42" y="138" width="200" height="106" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.6"/>
+            <text x="142" y="162" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">JSON 静态配置</text>
+            <rect x="56" y="174" width="172" height="24" rx="6" fill="#e8f0ff"/>
+            <text x="142" y="190" text-anchor="middle" fill="#1d4ed8" font-size="11.5" font-weight="700" class="mono">cluster.json (40卡)</text>
+            <rect x="56" y="206" width="172" height="24" rx="6" fill="#fff8dc"/>
+            <text x="142" y="222" text-anchor="middle" fill="#9a6700" font-size="11.5" font-weight="700" class="mono">groups &amp; 6 scenarios</text>
+
+            <!-- 6x Generator processes visual glyph -->
+            <rect x="42" y="268" width="200" height="156" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.6"/>
+            <text x="142" y="292" text-anchor="middle" fill="#111318" font-size="14" font-weight="800">6× 课题组生成器进程</text>
+            <text x="142" y="312" text-anchor="middle" fill="#64748b" font-size="11.5" class="mono">flowscaped --gen 0..5</text>
+            <!-- Mini colored Poisson pulse bars -->
+            <g transform="translate(58, 326)">
+              <rect x="0" y="0" width="22" height="44" rx="4" fill="#2563eb"/><text x="11" y="58" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">NLP</text>
+              <rect x="29" y="10" width="22" height="34" rx="4" fill="#ff6b35"/><text x="40" y="58" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">CV</text>
+              <rect x="58" y="18" width="22" height="26" rx="4" fill="#00b377"/><text x="69" y="58" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">SYS</text>
+              <rect x="87" y="24" width="22" height="20" rx="4" fill="#ffb800"/><text x="98" y="58" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">UG</text>
+              <rect x="116" y="14" width="22" height="30" rx="4" fill="#ec4899"/><text x="127" y="58" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">CONF</text>
+              <rect x="145" y="8" width="22" height="36" rx="4" fill="#7c3aed"/><text x="156" y="58" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">RL</text>
+            </g>
+            <text x="142" y="410" text-anchor="middle" fill="#1d4ed8" font-size="11.5" font-weight="700">非齐次泊松到达 · SIGUSR1 突发</text>
+
+            <!-- SysV MQ Queue Pill -->
+            <rect x="42" y="448" width="200" height="72" rx="12" fill="#fff8dc" stroke="#d99700" stroke-width="1.8"/>
+            <text x="142" y="476" text-anchor="middle" fill="#111318" font-size="14" font-weight="900">SysV 消息队列</text>
+            <text x="142" y="500" text-anchor="middle" fill="#64748b" font-size="11.5" class="mono">struct job_msg · mtype</text>
+
+            <!-- Vertical feed arrows in Zone 1 -->
+            <line x1="142" y1="62" x2="142" y2="94" stroke="#00b377" stroke-width="2" marker-end="url(#ic-m)"/>
+            <line x1="142" y1="244" x2="142" y2="266" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#ic-b)"/>
+            <line x1="142" y1="424" x2="142" y2="446" stroke="#111318" stroke-width="1.8" marker-end="url(#ic-k)"/>
+
+            <!-- ===== ZONE 2 (CENTER-TOP): DISCRETE-EVENT SCHEDULING ENGINE ===== -->
+            <rect x="304" y="96" width="632" height="250" rx="16" fill="#fffaf0" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="6 4"/>
+            <text x="324" y="122" fill="#b87d00" font-size="15.5" font-weight="900">Python 离散事件仿真引擎 · gpusim.worker（1~2× 并行双引擎支持同源对决）</text>
+
+            <!-- Sub-block A: Event Heap & Truth Isolation -->
+            <rect x="322" y="138" width="170" height="190" rx="12" fill="#ffffff" stroke="#111318" stroke-width="1.6"/>
+            <text x="407" y="162" text-anchor="middle" fill="#111318" font-size="14" font-weight="900">离散事件最小堆</text>
+            <text x="407" y="182" text-anchor="middle" fill="#64748b" font-size="11" class="mono">(t, seq, kind, ver)</text>
+            <!-- Mini heap tree glyph -->
+            <circle cx="407" cy="206" r="10" fill="#ffd43b" stroke="#111318" stroke-width="1.5"/>
+            <line x1="400" y1="214" x2="375" y2="236" stroke="#111318" stroke-width="1.5"/>
+            <line x1="414" y1="214" x2="439" y2="236" stroke="#111318" stroke-width="1.5"/>
+            <circle cx="372" cy="242" r="9" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.5"/>
+            <circle cx="442" cy="242" r="9" fill="#e5faf2" stroke="#00b377" stroke-width="1.5"/>
+            <rect x="334" y="268" width="146" height="46" rx="8" fill="#fff0ec" stroke="#ff4d2e" stroke-width="1.4"/>
+            <text x="407" y="288" text-anchor="middle" fill="#ff4d2e" font-size="11.5" font-weight="900">JobInfo 视角隔离</text>
+            <text x="407" y="305" text-anchor="middle" fill="#64748b" font-size="10.5">屏蔽真实 work / 耗时</text>
+
+            <!-- Sub-block B: HCFS-Elastic + TopoHetero + Reclaim Pipeline -->
+            <rect x="516" y="138" width="234" height="190" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.8"/>
+            <text x="633" y="162" text-anchor="middle" fill="#1d4ed8" font-size="14.5" font-weight="900">可插拔调度策略管线</text>
+            <!-- 3 compact colorful pipeline bars -->
+            <rect x="530" y="176" width="206" height="36" rx="8" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.3"/>
+            <text x="633" y="199" text-anchor="middle" fill="#1d4ed8" font-size="12.5" font-weight="800">Queue · HCFS-Elastic (T-1/T0/T1)</text>
+            <rect x="530" y="222" width="206" height="36" rx="8" fill="#e5faf2" stroke="#00b377" stroke-width="1.3"/>
+            <text x="633" y="245" text-anchor="middle" fill="#008c5c" font-size="12.5" font-weight="800">Place · TopoHetero 同型号放置</text>
+            <rect x="530" y="268" width="206" height="44" rx="8" fill="#fff0ec" stroke="#ff4d2e" stroke-width="1.3"/>
+            <text x="633" y="287" text-anchor="middle" fill="#ff4d2e" font-size="12.5" font-weight="800">Reclaim · Gain &gt; Cost 优雅回收</text>
+            <text x="633" y="304" text-anchor="middle" fill="#64748b" font-size="10.5">同步生成中文决策解说日志</text>
+
+            <!-- Sub-block C: 40-GPU Heterogeneous Ledger Glyph -->
+            <rect x="772" y="138" width="146" height="190" rx="12" fill="#ffffff" stroke="#00b377" stroke-width="1.6"/>
+            <text x="845" y="162" text-anchor="middle" fill="#008c5c" font-size="14" font-weight="900">异构资源账本</text>
+            <text x="845" y="180" text-anchor="middle" fill="#64748b" font-size="10.5">6 节点 40 卡状态</text>
+            <!-- Mini rack grid -->
+            <g transform="translate(790, 192)">
+              <rect x="0" y="0" width="22" height="14" rx="3" fill="#2563eb"/><rect x="28" y="0" width="22" height="14" rx="3" fill="#2563eb"/><rect x="56" y="0" width="22" height="14" rx="3" fill="#2563eb"/><rect x="84" y="0" width="22" height="14" rx="3" fill="#2563eb"/>
+              <rect x="0" y="20" width="22" height="14" rx="3" fill="#7c3aed"/><rect x="28" y="20" width="22" height="14" rx="3" fill="#7c3aed"/><rect x="56" y="20" width="22" height="14" rx="3" fill="#00b377"/><rect x="84" y="20" width="22" height="14" rx="3" fill="#ff6b35"/>
+              <rect x="0" y="40" width="22" height="14" rx="3" fill="#ffd43b"/><rect x="28" y="40" width="22" height="14" rx="3" fill="#00b377"/><rect x="56" y="40" width="22" height="14" rx="3" fill="#e2e8f0"/><rect x="84" y="40" width="22" height="14" rx="3" fill="#ff4d2e"/>
+            </g>
+            <text x="845" y="274" text-anchor="middle" fill="#111318" font-size="11.5" font-weight="800">NVLink / PCIe 拓扑</text>
+            <text x="845" y="294" text-anchor="middle" fill="#64748b" font-size="11">启动 / Ckpt / 迁移账本</text>
+            <text x="845" y="314" text-anchor="middle" fill="#008c5c" font-size="11" font-weight="700">指标卡时守恒校验</text>
+
+            <!-- Internal arrows inside Engine -->
+            <line x1="492" y1="230" x2="514" y2="230" stroke="#111318" stroke-width="1.8" marker-end="url(#ic-k)"/>
+            <line x1="750" y1="230" x2="770" y2="230" stroke="#111318" stroke-width="1.8" marker-end="url(#ic-k)"/>
+
+            <!-- ===== ZONE 3 (CENTER-BOTTOM): IPC & POSIX SHARED MEMORY FABRIC ===== -->
+            <rect x="304" y="376" width="632" height="164" rx="16" fill="#f3f0ff" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="6 4"/>
+            <text x="324" y="402" fill="#6d28d9" font-size="15.5" font-weight="900">进程间通信与共享内存层（C11 flowscaped）</text>
+
+            <!-- Bounded buffer + pipe2 -->
+            <rect x="322" y="418" width="194" height="104" rx="12" fill="#ffffff" stroke="#6d28d9" stroke-width="1.6"/>
+            <text x="419" y="442" text-anchor="middle" fill="#111318" font-size="14" font-weight="900">有界缓冲 &amp; 匿名管道</text>
+            <text x="419" y="464" text-anchor="middle" fill="#6d28d9" font-size="11.5" font-weight="700" class="mono">pipe2(O_CLOEXEC)</text>
+            <text x="419" y="486" text-anchor="middle" fill="#475569" font-size="11.5">JSONL：tick / job / ctl</text>
+            <text x="419" y="506" text-anchor="middle" fill="#475569" font-size="11.5">回传：ev / snap 事件流</text>
+
+            <!-- POSIX SHM Ring Buffer Glyph -->
+            <rect x="536" y="418" width="218" height="104" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.8"/>
+            <text x="645" y="442" text-anchor="middle" fill="#1d4ed8" font-size="14" font-weight="900">POSIX 共享内存 /flowscape</text>
+            <!-- Mini ring buffer slots -->
+            <g transform="translate(552, 454)">
+              <rect x="0" y="0" width="44" height="22" rx="4" fill="#ffd43b" stroke="#111318" stroke-width="1.2"/><text x="22" y="15" text-anchor="middle" fill="#111318" font-size="9.5" font-weight="900">seqlock</text>
+              <rect x="49" y="0" width="66" height="22" rx="4" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.2"/><text x="82" y="15" text-anchor="middle" fill="#1d4ed8" font-size="9.5" font-weight="800">2×Ring 2048</text>
+              <rect x="120" y="0" width="66" height="22" rx="4" fill="#e5faf2" stroke="#00b377" stroke-width="1.2"/><text x="153" y="15" text-anchor="middle" fill="#008c5c" font-size="9.5" font-weight="800">2×Snap 1M</text>
+            </g>
+            <text x="645" y="502" text-anchor="middle" fill="#475569" font-size="11.5">~18MB 零拷贝 · --layout 对齐偏移</text>
+
+            <!-- Unix Domain Socket Control -->
+            <rect x="774" y="418" width="144" height="104" rx="12" fill="#fff0ec" stroke="#ff4d2e" stroke-width="1.6"/>
+            <text x="846" y="442" text-anchor="middle" fill="#ff4d2e" font-size="13.5" font-weight="900">Unix 域套接字</text>
+            <text x="846" y="464" text-anchor="middle" fill="#111318" font-size="11" class="mono">0600 · /proc/self/fd</text>
+            <text x="846" y="488" text-anchor="middle" fill="#475569" font-size="11">SPEED / PAUSE</text>
+            <text x="846" y="506" text-anchor="middle" fill="#475569" font-size="11">BURST / NODE_DOWN</text>
+
+            <!-- ===== ZONE 4 (RIGHT): GATEWAY & WEB CONSOLE ===== -->
+            <rect x="980" y="96" width="416" height="444" rx="16" fill="#f0fdf9" stroke="#00b377" stroke-width="1.8" stroke-dasharray="6 4"/>
+            <text x="1188" y="122" text-anchor="middle" fill="#008c5c" font-size="15.5" font-weight="900">网关服务与交互式 Web 控制台</text>
+
+            <!-- FastAPI Gateway -->
+            <rect x="1002" y="142" width="372" height="128" rx="12" fill="#ffffff" stroke="#00b377" stroke-width="1.8"/>
+            <text x="1188" y="168" text-anchor="middle" fill="#008c5c" font-size="15.5" font-weight="900">FastAPI 共享内存网关 (:8765)</text>
+            <rect x="1018" y="182" width="164" height="72" rx="9" fill="#e5faf2"/>
+            <text x="1100" y="206" text-anchor="middle" fill="#111318" font-size="12.5" font-weight="800">只读 mmap 轮询</text>
+            <text x="1100" y="226" text-anchor="middle" fill="#008c5c" font-size="11.5" font-weight="700" class="mono">50ms Hub → WS /ws</text>
+            <text x="1100" y="244" text-anchor="middle" fill="#64748b" font-size="10.5">断线重连历史回填</text>
+
+            <rect x="1194" y="182" width="164" height="72" rx="9" fill="#e8f0ff"/>
+            <text x="1276" y="206" text-anchor="middle" fill="#111318" font-size="12.5" font-weight="800">离线回放 &amp; 实验室</text>
+            <text x="1276" y="226" text-anchor="middle" fill="#1d4ed8" font-size="11.5" font-weight="700" class="mono">REST /api/replay|lab</text>
+            <text x="1276" y="244" text-anchor="middle" fill="#64748b" font-size="10.5">指令正则白名单防注入</text>
+
+            <!-- React + PixiJS + ECharts Console -->
+            <rect x="1002" y="302" width="372" height="218" rx="12" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.8"/>
+            <text x="1188" y="328" text-anchor="middle" fill="#1d4ed8" font-size="15.5" font-weight="900">React 19 · PixiJS 8 · ECharts 6 控制台</text>
+            <!-- 6 View Pills -->
+            <g transform="translate(1018, 344)">
+              <rect x="0" y="0" width="106" height="44" rx="8" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.3"/><text x="53" y="27" text-anchor="middle" fill="#1d4ed8" font-size="12.5" font-weight="800">指挥中心</text>
+              <rect x="116" y="0" width="106" height="44" rx="8" fill="#e5faf2" stroke="#00b377" stroke-width="1.3"/><text x="169" y="27" text-anchor="middle" fill="#008c5c" font-size="12.5" font-weight="800">算法对决</text>
+              <rect x="232" y="0" width="106" height="44" rx="8" fill="#f2ebff" stroke="#6d28d9" stroke-width="1.3"/><text x="285" y="27" text-anchor="middle" fill="#6d28d9" font-size="12.5" font-weight="800">公平分析</text>
+
+              <rect x="0" y="56" width="106" height="44" rx="8" fill="#fff0ec" stroke="#ff4d2e" stroke-width="1.3"/><text x="53" y="83" text-anchor="middle" fill="#ff4d2e" font-size="12.5" font-weight="800">调度轨迹</text>
+              <rect x="116" y="56" width="106" height="44" rx="8" fill="#fff8dc" stroke="#d99700" stroke-width="1.3"/><text x="169" y="83" text-anchor="middle" fill="#9a6700" font-size="12.5" font-weight="800">批量实验室</text>
+              <rect x="232" y="56" width="106" height="44" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.3"/><text x="285" y="83" text-anchor="middle" fill="#334155" font-size="12.5" font-weight="800">集群拓扑</text>
+            </g>
+            <!-- Mini waveform / readout bar at bottom of console -->
+            <rect x="1018" y="460" width="340" height="44" rx="9" fill="#faf7f2" stroke="#cbd5e1" stroke-width="1.3"/>
+            <polyline points="1030,490 1048,490 1048,472 1072,472 1072,490 1090,490 1090,472 1114,472 1114,490 1130,490" fill="none" stroke="#00b377" stroke-width="2.2"/>
+            <text x="1144" y="487" fill="#334155" font-size="12" font-weight="800">WebGL 机柜 · 逻辑分析仪 · 双主题</text>
+
+            <!-- ===== LIVELY ORGANIC CROSS-ZONE FLOW ARROWS (ICML STYLE) ===== -->
+            <!-- SysV MQ -> Bounded Buffer (smooth curved flow) -->
+            <path d="M242,484 C276,484 276,470 318,470" fill="none" stroke="#111318" stroke-width="2.2" marker-end="url(#ic-k)"/>
+
+            <!-- Bounded Buffer <-> Engine (bidirectional smooth curves) -->
+            <path d="M398,418 C398,378 398,364 398,332" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#ic-b)"/>
+            <path d="M442,328 C442,366 442,380 442,414" fill="none" stroke="#00b377" stroke-width="2.2" marker-end="url(#ic-m)"/>
+
+            <!-- Bounded Buffer -> POSIX SHM -->
+            <line x1="516" y1="470" x2="534" y2="470" stroke="#1d4ed8" stroke-width="2" marker-end="url(#ic-b)"/>
+
+            <!-- POSIX SHM -> FastAPI Gateway (routed cleanly through empty corridors, zero box overlap!) -->
+            <path d="M726,418 L726,374 Q726,361 740,361 L944,361 Q958,361 958,347 L958,212 Q958,198 972,198 L998,198" fill="none" stroke="#00b377" stroke-width="2.4" class="svg-flow" marker-end="url(#ic-m)"/>
+            <rect x="928" y="274" width="60" height="22" rx="6" fill="#e5faf2" stroke="#00b377" stroke-width="1.2"/>
+            <text x="958" y="289" text-anchor="middle" fill="#008c5c" font-size="11" font-weight="900" class="mono">mmap</text>
+
+            <!-- FastAPI -> Web Console -->
+            <line x1="1188" y1="270" x2="1188" y2="298" stroke="#1d4ed8" stroke-width="2.4" marker-end="url(#ic-b)"/>
+            <rect x="1200" y="274" width="96" height="20" rx="5" fill="#e8f0ff"/>
+            <text x="1248" y="288" text-anchor="middle" fill="#1d4ed8" font-size="11" font-weight="800" class="mono">WS / REST</text>
+
+            <!-- CLOSED-LOOP CONTROL FEEDBACK ARROW (Bottom return: Console -> Gateway -> Unix Socket -> Daemon!) -->
+            <path d="M1188,520 L1188,574 L846,574 L846,526" fill="none" stroke="#ff4d2e" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#ic-c)"/>
+            <rect x="910" y="561" width="276" height="26" rx="13" fill="#fff0ec" stroke="#ff4d2e" stroke-width="1.4"/>
+            <text x="1048" y="578" text-anchor="middle" fill="#ff4d2e" font-size="12" font-weight="900">实时控制回环：切策略 / 调倍速 / 注入故障</text>
+          </svg>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P8: EXISTING METHODS BOTTLENECKS ==================== -->
+      <section class="slide theme-white" data-slide="8" data-theme="light" data-title="现有方法的五类性能与公平瓶颈">
+        <div class="geo geo-float" style="right:-60px; top:-60px; width:280px; height:280px; border-radius:50%; background:var(--coral-tint); border:3px solid var(--coral);"></div>
+        <div class="geo" style="left:-60px; bottom:-60px; width:200px; height:200px; border-radius:36px; background:var(--yellow-tint); border:2.5px solid var(--yellow); transform:rotate(16deg);"></div>
+
+        <div class="an d1" style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="pill solid-coral">03 · 现有方法瓶颈（规模与性能实测）</span>
+          <span class="pill">40 卡集群 · 5 种子基线诊断</span>
+        </div>
+
+        <div style="margin:auto 0;">
+          <h1 class="h1-divider an d2" style="font-size:60px;">传统调度放进共享异构集群，往往<span style="color:var(--coral);">顾此失彼</span></h1>
+
+          <div class="grid-5 an d3" style="margin-top:38px; gap:18px;">
+            <div class="poster-block tint-coral" style="padding:26px 20px;">
+              <div class="pill solid-coral" style="font-size:13px; padding:5px 12px;">FCFS + EASY</div>
+              <div class="big-num" style="font-size:58px; color:var(--coral); margin:18px 0 8px;">0.288</div>
+              <div style="font-size:17px; font-weight:800;">刷屏最低组满足率</div>
+              <div style="font-size:15px; color:var(--ink-2); margin-top:8px;">DDL 错过 <strong>72.4%</strong><br />排队飙至 <strong>634 分钟</strong></div>
+            </div>
+
+            <div class="poster-block tint-yellow" style="padding:26px 20px;">
+              <div class="pill solid-yellow" style="font-size:13px; padding:5px 12px;">硬配额隔离</div>
+              <div class="big-num" style="font-size:58px; color:#c48400; margin:18px 0 8px;">6.2×</div>
+              <div style="font-size:17px; font-weight:800;">排队时间最高暴涨</div>
+              <div style="font-size:15px; color:var(--ink-2); margin-top:8px;">慢化增至 <strong>5–13×</strong><br />半夜闲置卡大量空转</div>
+            </div>
+
+            <div class="poster-block tint-blue" style="padding:26px 20px;">
+              <div class="pill solid-blue" style="font-size:13px; padding:5px 12px;">Stride / DRF</div>
+              <div class="big-num" style="font-size:58px; color:var(--blue); margin:18px 0 8px;">0.559</div>
+              <div style="font-size:17px; font-weight:800;">潮汐最低组满足率</div>
+              <div style="font-size:15px; color:var(--ink-2); margin-top:8px;">DRF 同样仅 <strong>0.589</strong><br />借出去的卡收不回</div>
+            </div>
+
+            <div class="poster-block tint-violet" style="padding:26px 20px;">
+              <div class="pill solid-violet" style="font-size:13px; padding:5px 12px;">MLFQ 抢占</div>
+              <div class="big-num" style="font-size:58px; color:var(--violet); margin:18px 0 8px;">1.9×</div>
+              <div style="font-size:17px; font-weight:800;">过度抢占频率</div>
+              <div style="font-size:15px; color:var(--ink-2); margin-top:8px;">Goodput 跌至 <strong>0.943</strong><br />缺乏组配额保护</div>
+            </div>
+
+            <div class="poster-block" style="padding:26px 20px; background:var(--paper);">
+              <div class="pill solid-ink" style="font-size:13px; padding:5px 12px;">FirstFit 放置</div>
+              <div class="big-num" style="font-size:58px; color:var(--ink); margin:18px 0 8px;">+88%</div>
+              <div style="font-size:17px; font-weight:800;">抢占次数额外激增</div>
+              <div style="font-size:15px; color:var(--ink-2); margin-top:8px;">等待拉长 <strong>1.7–2.8×</strong><br />异构卡与拓扑乱配</div>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P9: HCFS-ELASTIC ALGORITHM ==================== -->
+      <section class="slide" data-slide="9" data-theme="light" data-title="提出算法（上）：HCFS-Elastic 分层弹性公平调度">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--mint);"><span class="kicker-dot" style="background:var(--mint);"></span> 03 · 算法设计 · 队列与弹性借卡</div>
+            <h1 class="h1-slide" style="margin-top:8px;"><span style="color:var(--blue);">HCFS-Elastic</span>：算力统一计账 + 三层弹性调度</h1>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:0.88fr 1.12fr; gap:36px; align-items:stretch; margin:auto 0;">
+          <div class="poster-block bg-yellow an-left d2" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="pill solid-ink">第一步 · 统一异构尺子</span>
+              <div style="font-size:28px; font-weight:900; margin-top:14px;">分层算力归一化 vruntime</div>
+              <p style="font-size:18px; line-height:1.5; margin-top:10px;">
+                不同代际显卡单位时间算力不同，统一折算为 <strong>V100·秒</strong> 记账：
+              </p>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:10px; margin:18px 0;">
+              <div style="display:flex; justify-content:space-between; background:var(--white); border:2px solid var(--ink); border-radius:12px; padding:12px 18px; font-weight:800; font-size:18px;">
+                <span>H100-80G</span><span class="mono" style="color:var(--blue);">3.0× V100</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; background:var(--white); border:2px solid var(--ink); border-radius:12px; padding:12px 18px; font-weight:800; font-size:18px;">
+                <span>A100-80G / 4090</span><span class="mono" style="color:var(--mint);">2.0× / 1.3×</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; background:var(--white); border:2px solid var(--ink); border-radius:12px; padding:12px 18px; font-weight:800; font-size:18px;">
+                <span>V100 / RTX 3090</span><span class="mono" style="color:var(--coral);">1.0× / 0.9×</span>
+              </div>
+            </div>
+
+            <div style="padding:14px 16px; border-radius:14px; background:var(--ink); color:#fff; font-size:16.5px; font-weight:700;">
+              设 <strong style="color:var(--yellow-bright);">2 小时闲置封顶</strong>：防止长期闲置组回归后垄断集群
+            </div>
+          </div>
+
+          <div class="col" style="justify-content:space-between; gap:18px;">
+            <div class="poster-block bg-coral an-right d2" style="padding:26px 28px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="mono" style="font-size:24px; font-weight:900;">T-1 · DDL 紧急通道</span>
+                <span class="pill solid-yellow" style="font-size:14px; padding:5px 14px;">剩余余量 &lt; 2 小时</span>
+              </div>
+              <div style="font-size:18.5px; margin-top:10px; opacity:0.95;">临近截稿直接越过组间公平置顶，按保证型处理，压低违约率。</div>
+            </div>
+
+            <div class="poster-block bg-mint an-right d3" style="padding:26px 28px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="mono" style="font-size:24px; font-weight:900;">T0 · 配额保底层</span>
+                <span class="pill" style="font-size:14px; padding:5px 14px;">绝不被抢占</span>
+              </div>
+              <div style="font-size:18.5px; margin-top:10px; opacity:0.95;">谁欠账最多谁先上，附带大任务豁免——破解“夜里借卡、白天受罚”的纯 CFS 死结。</div>
+            </div>
+
+            <div class="poster-block bg-blue an-right d4" style="padding:26px 28px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="mono" style="font-size:24px; font-weight:900;">T1 · 弹性借卡层</span>
+                <span class="pill ghost-white" style="font-size:14px; padding:5px 14px;">机会型 · 可回收</span>
+              </div>
+              <div style="font-size:18.5px; margin-top:10px; opacity:0.95;">闲置卡按 <span class="mono">vruntime</span> 借出提利用率，但禁止不可抢占的长任务（&gt;2h）借卡。</div>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P10: TOPOHETERO & COST-AWARE RECLAIM ==================== -->
+      <section class="slide theme-white" data-slide="10" data-theme="light" data-title="提出算法（下）：TopoHetero 放置与收益大于代价回收">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--mint);"><span class="kicker-dot" style="background:var(--mint);"></span> 03 · 算法设计 · 拓扑放置与优雅回收</div>
+            <h1 class="h1-slide" style="margin-top:8px;">放对卡 + 算清账：实现利用率、公平与低损耗的平衡</h1>
+          </div>
+        </div>
+
+        <div class="grid-2" style="align-items:stretch; gap:36px; margin:auto 0;">
+          <div class="poster-block tint-blue an-left d2" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="pill solid-blue">TopoHetero 拓扑感知放置</span>
+              <h2 class="h2-title" style="margin-top:14px;">同型号原子分配，好钢用在刀刃上</h2>
+            </div>
+
+            <div class="col" style="gap:16px; margin:22px 0;">
+              <div style="background:var(--white); border:2px solid var(--ink); border-radius:16px; padding:20px 22px;">
+                <div style="font-size:19px; font-weight:800; color:var(--blue);">三级互联优先级</div>
+                <div style="font-size:18px; font-weight:700; margin-top:6px;">同 NVLink 域 &nbsp;→&nbsp; 同物理节点 &nbsp;→&nbsp; 跨节点同型号</div>
+              </div>
+              <div style="background:var(--white); border:2px solid var(--ink); border-radius:16px; padding:20px 22px;">
+                <div style="font-size:19px; font-weight:800; color:var(--mint);">分级配卡策略</div>
+                <div style="font-size:17.5px; color:var(--ink-2); margin-top:6px;">重训练与 DDL 任务优先分配 <strong>H100 / A100</strong>；轻量调试优先使用 <strong>3090 / 4090</strong></div>
+              </div>
+            </div>
+
+            <div style="font-size:17.5px; font-weight:800; color:var(--blue);">
+              相比 FirstFit：等待缩短至 1/1.7–1/2.8 · 抢占减少 31%–47%
+            </div>
+          </div>
+
+          <div class="poster-block tint-mint an-right d3" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <span class="pill solid-mint">HCFSReclaim 代价感知优雅回收</span>
+              <h2 class="h2-title" style="margin-top:14px;">先算清存盘代价，划算才执行回收</h2>
+            </div>
+
+            <svg viewBox="0 0 600 220" style="width:100%; height:auto; margin:12px 0;">
+              <line x1="300" y1="30" x2="300" y2="195" stroke="#111318" stroke-width="5" stroke-linecap="round"/>
+              <polygon points="270,198 330,198 300,174" fill="#111318"/>
+              <line x1="88" y1="92" x2="512" y2="54" stroke="#111318" stroke-width="5" stroke-linecap="round"/>
+              <circle cx="300" cy="73" r="10" fill="#ffb800" stroke="#111318" stroke-width="3"/>
+
+              <rect x="24" y="106" width="218" height="84" rx="16" fill="#00b377" stroke="#111318" stroke-width="2.5"/>
+              <text x="133" y="138" text-anchor="middle" fill="#fff" font-size="18" font-weight="900">回收收益 Gain</text>
+              <text x="133" y="166" text-anchor="middle" fill="#e5faf2" font-size="14.5" font-weight="700">保底等待 × (1 + 2×欠账)</text>
+
+              <rect x="372" y="68" width="212" height="84" rx="16" fill="#ff4d2e" stroke="#111318" stroke-width="2.5"/>
+              <text x="478" y="100" text-anchor="middle" fill="#fff" font-size="18" font-weight="900">抢占代价 Cost</text>
+              <text x="478" y="128" text-anchor="middle" fill="#fff0ec" font-size="14.5" font-weight="700">丢进度 + 写盘 + 换卡恢复</text>
+
+              <rect x="236" y="10" width="128" height="34" rx="17" fill="#ffd43b" stroke="#111318" stroke-width="2"/>
+              <text x="300" y="33" text-anchor="middle" fill="#111318" font-size="15" font-weight="900">Gain &gt; Cost</text>
+            </svg>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <span class="pill" style="font-size:14px; padding:6px 14px;">仅动机会型借卡</span>
+              <span class="pill" style="font-size:14px; padding:6px 14px;">600s 保护期</span>
+              <span class="pill" style="font-size:14px; padding:6px 14px;">&lt;3 次上限</span>
+              <span class="pill" style="font-size:14px; padding:6px 14px;">先试放确认</span>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P11: 765-RUN RESULTS & ABLATION ==================== -->
+      <section class="slide" data-slide="11" data-theme="light" data-title="765 次对照实验、坦诚代价与主动剪枝">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--mint);"><span class="kicker-dot" style="background:var(--mint);"></span> 03 · 实证结果与诚实消融</div>
+            <h1 class="h1-slide" style="margin-top:8px; font-size:50px;">765 次仿真：5/6 场景公平第一，仅付 ~0.7% 代价</h1>
+          </div>
+          <span class="pill solid-mint">Jain 0.989–0.991</span>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1.25fr 0.75fr; gap:30px; align-items:stretch; margin:auto 0;">
+          <div class="poster-block an-left d2" style="padding:26px 28px; display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <strong style="font-size:20px;">最低组配额满足率（6 场景 × 5 种子均值）</strong>
+              <span style="font-size:14px; font-weight:700; color:var(--ink-2);">
+                <span class="swatch" style="background:var(--mint);"></span>HCFS &nbsp;
+                <span class="swatch" style="background:var(--blue);"></span>最优基线 &nbsp;
+                <span class="swatch" style="background:var(--coral);"></span>FCFS+EASY
+              </span>
+            </div>
+            <div id="swiss-bar-chart"></div>
+          </div>
+
+          <div class="col" style="gap:18px;">
+            <div class="poster-block tint-yellow an-right d2" style="padding:22px 24px;">
+              <div style="font-size:16px; font-weight:900; color:#b87d00;">性能与公平权衡</div>
+              <div style="font-size:18px; font-weight:700; margin-top:8px; line-height:1.48;">
+                抢占存盘消耗约 <strong>0.7% 卡时</strong>（Goodput <strong>0.965</strong>），吞吐持平，潮汐场景较 Stride 提升 <strong>+29%</strong>，高载 1.4× 达 <strong>0.86 vs 0.66</strong>。
+              </div>
+            </div>
+
+            <div class="poster-block tint-blue an-right d3" style="padding:22px 24px;">
+              <div style="font-size:16px; font-weight:900; color:var(--blue);">适用边界说明</div>
+              <div style="font-size:17.5px; color:var(--ink-2); margin-top:8px; line-height:1.48;">
+                <strong>异构场景</strong>采用仅 4 张 H100 的稀缺配比，0.277 / DDL 5.4% 属硬件瓶颈；<strong>0.6× 低载</strong>资源充裕也不占优。
+              </div>
+            </div>
+
+            <div class="poster-block tint-coral an-right d4" style="padding:22px 24px;">
+              <div style="font-size:16px; font-weight:900; color:var(--coral);">✂ 5 种子消融剪枝</div>
+              <div style="font-size:17.5px; color:var(--ink-2); margin-top:8px; line-height:1.48;">
+                <span style="text-decoration:line-through; color:var(--coral); font-weight:800;">hcfs_drain</span>（排队反增 12–73%）与
+                <span style="text-decoration:line-through; color:var(--coral); font-weight:800;">hcfs_pack</span>（MPS 互拖无净收益）均按实证移除。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P12: VISUALIZATION CONSOLE ==================== -->
+      <section class="slide theme-white" data-slide="12" data-theme="light" data-title="可视化控制台：算法对决、公平分析与调度轨迹">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--blue);"><span class="kicker-dot" style="background:var(--blue);"></span> 03 · 交互式可视化界面</div>
+            <h1 class="h1-slide" style="margin-top:8px;">可视化控制台：算法对决、公平分析与调度轨迹</h1>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1.12fr 0.88fr; gap:28px; height:600px; margin:auto 0;">
+          <div class="col an-left d2" style="gap:14px; height:600px;">
+            <div class="shot-frame" style="height:548px; background:#14161b;">
+              <img src="assets/figures/duel.png" alt="FlowScape 算法对决界面" style="object-fit:contain; background:#14161b;" />
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:19px;">同任务流双策略实时对决（HCFS vs Stride）</strong>
+              <span class="pill solid-mint" style="font-size:14px; padding:5px 14px;">最吃亏组 73% vs 52%</span>
+            </div>
+          </div>
+
+          <div class="col an-right d3" style="gap:20px; height:600px;">
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div class="shot-frame" style="height:256px; background:#14161b;">
+                <img src="assets/figures/fairness.png" alt="FlowScape 公平性对比界面" style="object-fit:cover; object-position:top center;" />
+              </div>
+              <div style="font-size:17px; font-weight:800; color:var(--ink-2);">六课题组保底仪表盘与哑铃对照</div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div class="shot-frame" style="height:256px; background:#14161b;">
+                <img src="assets/figures/timeline.png" alt="FlowScape 调度轨迹与逻辑分析仪" style="object-fit:cover; object-position:top center;" />
+              </div>
+              <div style="font-size:17px; font-weight:800; color:var(--ink-2);">单任务逻辑分析仪波形与抢占换卡轨迹</div>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P13: CHAPTER 04 — AI ENGINEERING DISCIPLINE ==================== -->
+      <section class="slide theme-white" data-slide="13" data-theme="light" data-title="如何用知识库与严苛规范 Skill 约束 AI">
+        <div class="geo geo-float" style="right:-55px; top:-55px; width:300px; height:300px; border-radius:50%; background:var(--violet-tint); border:3px solid var(--violet);"></div>
+        <div class="geo geo-float-slow" style="right:185px; top:80px; width:108px; height:108px; border-radius:26px; background:var(--yellow-bright); border:3px solid var(--ink); transform:rotate(-14deg);"></div>
+
+        <div class="an d1">
+          <span class="pill solid-violet">04 · AI 参与开发的工程纪律</span>
+        </div>
+
+        <div style="margin:auto 0;">
+          <h1 class="h1-divider an d2" style="max-width:1180px;">
+            让 AI 写代码很快，<br />
+            <span style="color:var(--violet);">让 AI 守规矩</span>才最难
+          </h1>
+          <p class="an d3" style="font-size:27px; margin-top:22px; max-width:960px; line-height:1.5; color:var(--ink-2); font-weight:600;">
+            面对多语言全栈工程与大规模实验验证，我们没有把 AI 当作无约束的代码补全器，而是先建知识库、再用严格的规范 Skill 划清 AI 的行为边界。
+          </p>
+
+          <div class="grid-3 an d4" style="margin-top:44px; gap:24px;">
+            <div class="poster-block tint-violet" style="padding:28px;">
+              <div class="mono" style="color:var(--violet); font-weight:900; font-size:15px;">STEP 01</div>
+              <div style="font-size:24px; font-weight:900; margin-top:8px;">知识库路由与隔离</div>
+              <div style="font-size:17px; color:var(--ink-2); margin-top:8px;">先查索引再动手，新经验只进草稿区等人工审阅</div>
+            </div>
+            <div class="poster-block tint-blue" style="padding:28px;">
+              <div class="mono" style="color:var(--blue); font-weight:900; font-size:15px;">STEP 02</div>
+              <div style="font-size:24px; font-weight:900; margin-top:8px;">严苛规范 Skill 门禁</div>
+              <div style="font-size:17px; color:var(--ink-2); margin-top:8px;">分级跑道、六项高危硬停、禁静默跳过</div>
+            </div>
+            <div class="poster-block bg-yellow" style="padding:28px;">
+              <div class="mono" style="font-weight:900; font-size:15px;">STEP 03</div>
+              <div style="font-size:24px; font-weight:900; margin-top:8px;">证据优先防假绿</div>
+              <div style="font-size:17px; font-weight:700; margin-top:8px;">三锚点 GATE + 边界双负载铁律</div>
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P14: CONCRETE AI CONSTRAINTS ==================== -->
+      <section class="slide" data-slide="14" data-theme="light" data-title="四条写进规范 Skill 的硬约束">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--violet);"><span class="kicker-dot" style="background:var(--violet);"></span> 04 · 对 AI 行为的具体硬限制</div>
+            <h1 class="h1-slide" style="margin-top:8px;">四条落地规范：杜绝盲目修改与口头验收</h1>
+          </div>
+        </div>
+
+        <div class="grid-2" style="gap:26px; flex:1; margin:24px 0 8px;">
+          <div class="poster-block tint-violet an-pop d1" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="pill solid-violet">规则 01 · 知识库隔离</span>
+              <span class="mono" style="font-weight:800; color:var(--violet);">inbox → 人工审阅</span>
+            </div>
+            <div style="font-size:24px; font-weight:900; margin:10px 0 6px;">先查静态索引，严禁直改知识区</div>
+            <div style="font-size:18px; color:var(--ink-2); line-height:1.55;">
+              AI 每次开工先沿唯一入口查总索引与规范；沉淀的新经验只许写进 <span class="mono">inbox/</span> 标 <span class="mono">draft</span>，配自动脚本巡检死链与过期漂移。
+            </div>
+          </div>
+
+          <div class="poster-block tint-coral an-pop d2" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="pill solid-coral">规则 02 · 分级跑道 + L3 硬停</span>
+              <span class="mono" style="font-weight:800; color:var(--coral);">MUST-STOP</span>
+            </div>
+            <div style="font-size:24px; font-weight:900; margin:10px 0 6px;">先写集成真值表，六类高危原地停手</div>
+            <div style="font-size:18px; color:var(--ink-2); line-height:1.55;">
+              常规改（L2-S）必须先列源码行号真值表；命中<strong>密钥权限 / 删数据 / 迁移 / 发布 / 架构选型 / 破坏操作</strong>，必须列完命令停下来等人工批准。
+            </div>
+          </div>
+
+          <div class="poster-block tint-blue an-pop d3" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="pill solid-blue">规则 03 · 透明与双向追溯</span>
+              <span class="mono" style="font-weight:800; color:var(--blue);">spec-trace</span>
+            </div>
+            <div style="font-size:24px; font-weight:900; margin:10px 0 6px;">绝不许静默跳过，堵死假功能</div>
+            <div style="font-size:18px; color:var(--ink-2); line-height:1.55;">
+              省掉任何步骤必须写明跳了什么、理由是什么；前端交互必须过状态机可达性（错误态必有出路）与接口双向追溯，避免无效空按钮。
+            </div>
+          </div>
+
+          <div class="poster-block tint-mint an-pop d4" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="pill solid-mint">规则 04 · 证据契约与防假绿</span>
+              <span class="mono" style="font-weight:800; color:var(--mint);">cmd + exit + files</span>
+            </div>
+            <div style="font-size:24px; font-weight:900; margin:10px 0 6px;">只认复跑退出码，核心必测边界</div>
+            <div style="font-size:18px; color:var(--ink-2); line-height:1.55;">
+              不认口头“已测完”，必须交<strong>可复跑命令 + 真实退出码 + 改动文件</strong>；核心逻辑至少 3 组边界 + 2 种负载形态，排障先拿行号定根因再改码。
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P15: COMPLETE TEAM MULTI-AGENT GRAPHICAL FLOWCHART ==================== -->
+      <section class="slide theme-white" data-slide="15" data-theme="light" data-title="team 多 Agent 角色分配、调度与调控全景流程图">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--blue);"><span class="kicker-dot" style="background:var(--blue);"></span> 05 · 多 Agent 协同编排全景</div>
+            <h1 class="h1-slide" style="margin-top:6px; font-size:46px;"><span class="mono" style="color:var(--blue);">team</span> 多模型角色分配、回退调度与调控流程图</h1>
+          </div>
+          <span class="pill solid-yellow">9 角色链 · 3 供应商 · 5 模型</span>
+        </div>
+
+        <div class="poster-block flat an-pop d2" style="padding:14px 18px; margin:auto 0; background:var(--paper); display:flex; align-items:center;">
+          <svg viewBox="0 0 1440 555" style="width:100%; height:auto;">
+            <defs>
+              <marker id="tf-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#1d4ed8"/></marker>
+              <marker id="tf-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#6d28d9"/></marker>
+              <marker id="tf-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#ff4d2e"/></marker>
+              <marker id="tf-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#00b377"/></marker>
+              <marker id="tf-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#111318"/></marker>
+            </defs>
+
+            <!-- COLUMN 1: Main Agent & Task Triage -->
+            <rect x="12" y="18" width="246" height="176" rx="18" fill="#1d4ed8" stroke="#111318" stroke-width="2.5"/>
+            <text x="135" y="54" text-anchor="middle" fill="#ffd43b" font-size="19" font-weight="900">主代理（唯一写/测）</text>
+            <text x="135" y="84" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="700">掌握全局上下文 · 改代码</text>
+            <text x="135" y="106" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="700">跑测试 · 核实补丁 · 最终验收</text>
+            <rect x="28" y="124" width="214" height="52" rx="10" fill="rgba(255,255,255,0.16)"/>
+            <text x="135" y="146" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">stdin 打包：需求 + 实测 + diff</text>
+            <text x="135" y="166" text-anchor="middle" fill="#ffd43b" font-size="11.5" font-weight="800">剔除实现者自评 · 禁发凭据</text>
+
+            <polygon points="135,232 232,282 135,332 38,282" fill="#ffd43b" stroke="#111318" stroke-width="2.2"/>
+            <text x="135" y="278" text-anchor="middle" fill="#111318" font-size="14" font-weight="900">按任务分流</text>
+            <text x="135" y="298" text-anchor="middle" fill="#3b4252" font-size="11.5" font-weight="700">读库 vs 跨模型</text>
+            <line x1="135" y1="194" x2="135" y2="228" stroke="#111318" stroke-width="2.4" marker-end="url(#tf-k)"/>
+
+            <rect x="12" y="366" width="246" height="84" rx="14" fill="#f2ebff" stroke="#6d28d9" stroke-width="2.2"/>
+            <text x="135" y="396" text-anchor="middle" fill="#6d28d9" font-size="15.5" font-weight="900">平台原生只读子代理</text>
+            <text x="135" y="420" text-anchor="middle" fill="#334155" font-size="12.5" font-weight="700">大仓库代码检索 / 调用链定位</text>
+            <text x="135" y="440" text-anchor="middle" fill="#64748b" font-size="11.5">限定目录 · 禁写文件 · 禁递归</text>
+            <line x1="135" y1="332" x2="135" y2="362" stroke="#6d28d9" stroke-width="2.4" marker-end="url(#tf-v)"/>
+            <text x="180" y="352" fill="#6d28d9" font-size="11.5" font-weight="800">大库检索</text>
+
+            <line x1="232" y1="282" x2="294" y2="282" stroke="#1d4ed8" stroke-width="3" class="svg-flow" marker-end="url(#tf-b)"/>
+            <text x="263" y="272" text-anchor="middle" fill="#1d4ed8" font-size="11.5" font-weight="900">team</text>
+
+            <!-- COLUMN 2: Role & Flow Allocation Matrix -->
+            <rect x="300" y="14" width="548" height="436" rx="18" fill="#fff" stroke="#111318" stroke-width="2.4"/>
+            <rect x="300" y="14" width="548" height="40" rx="18" fill="#111318"/>
+            <rect x="300" y="40" width="548" height="14" fill="#111318"/>
+            <text x="574" y="41" text-anchor="middle" fill="#ffd43b" font-size="16" font-weight="900">team 角色分配与优先级回退链（首选 → 备选 1 → 备选 2）</text>
+
+            <rect x="316" y="68" width="516" height="94" rx="12" fill="#e8f0ff" stroke="#1d4ed8" stroke-width="1.8"/>
+            <text x="330" y="92" fill="#1d4ed8" font-size="14" font-weight="900">代码审查流 · review（单审）/ deep（强制异构双审去重）</text>
+            <rect x="330" y="102" width="238" height="48" rx="9" fill="#fff" stroke="#1d4ed8" stroke-width="1.5"/>
+            <text x="342" y="122" fill="#111318" font-size="12.5" font-weight="900" class="mono">reviewer</text>
+            <text x="434" y="122" fill="#1d4ed8" font-size="12" font-weight="800" class="mono">Neon → Astra → Sol</text>
+            <text x="342" y="141" fill="#64748b" font-size="11">常规独立审查 · 找回归与测试缺口</text>
+
+            <rect x="580" y="102" width="238" height="48" rx="9" fill="#fff" stroke="#1d4ed8" stroke-width="1.5"/>
+            <text x="592" y="122" fill="#111318" font-size="12.5" font-weight="900" class="mono">senior_rev</text>
+            <text x="684" y="122" fill="#1d4ed8" font-size="12" font-weight="800" class="mono">Astra → Opus → Sol</text>
+            <text x="592" y="141" fill="#64748b" font-size="11">深审并发 / 权限 / 兼容 / 回滚风险</text>
+
+            <rect x="316" y="174" width="516" height="84" rx="12" fill="#fff0ec" stroke="#ff4d2e" stroke-width="1.8"/>
+            <text x="330" y="198" fill="#ff4d2e" font-size="14" font-weight="900">疑难排障流 · diagnose（两轮修复未收敛时触发）</text>
+            <rect x="330" y="208" width="238" height="40" rx="9" fill="#fff" stroke="#ff4d2e" stroke-width="1.5"/>
+            <text x="340" y="233" fill="#111318" font-size="11.5" font-weight="900" class="mono">challenger</text>
+            <text x="424" y="233" fill="#ff4d2e" font-size="11" font-weight="800" class="mono">Opus → Astra → Neon</text>
+
+            <rect x="580" y="208" width="238" height="40" rx="9" fill="#fff" stroke="#ff4d2e" stroke-width="1.5"/>
+            <text x="590" y="233" fill="#111318" font-size="11.5" font-weight="900" class="mono">decision_mk</text>
+            <text x="678" y="233" fill="#ff4d2e" font-size="11" font-weight="800" class="mono">Astra → Opus → Sol</text>
+
+            <rect x="316" y="270" width="516" height="78" rx="12" fill="#f2ebff" stroke="#6d28d9" stroke-width="1.8"/>
+            <text x="330" y="294" fill="#6d28d9" font-size="14" font-weight="900">发散研讨流 · brainstorm（三视角隔离输入，互不可见）</text>
+            <text x="332" y="324" fill="#111318" font-size="12.5" font-weight="800" class="mono">researcher(Opus)  +  decision_maker(Astra)  +  writer(Neon)</text>
+
+            <rect x="316" y="360" width="516" height="76" rx="12" fill="#e5faf2" stroke="#00b377" stroke-width="1.8"/>
+            <text x="330" y="384" fill="#008c5c" font-size="14" font-weight="900">按需专项角色（不直接改文件，只提建议/证据）</text>
+            <text x="332" y="414" fill="#111318" font-size="12" font-weight="800" class="mono">engineer(Sol→Astra→Neon) · explorer / verifier(Hydrogen→Neon→Sol)</text>
+
+            <line x1="848" y1="168" x2="906" y2="168" stroke="#00b377" stroke-width="3" class="svg-flow" marker-end="url(#tf-m)"/>
+
+            <!-- COLUMN 3: Provider Pool + Failover / Schema Gate -->
+            <rect x="912" y="14" width="516" height="222" rx="18" fill="#fff" stroke="#111318" stroke-width="2.4"/>
+            <text x="932" y="44" fill="#111318" font-size="16" font-weight="900">并发执行池（空临时目录 · 进程组强杀 · 防递归）</text>
+
+            <rect x="930" y="58" width="154" height="74" rx="12" fill="#00b377" stroke="#111318" stroke-width="2"/>
+            <text x="1007" y="88" text-anchor="middle" fill="#fff" font-size="15.5" font-weight="900">Codex CLI</text>
+            <text x="1007" y="114" text-anchor="middle" fill="#e5faf2" font-size="13" font-weight="800" class="mono">Astra / Sol</text>
+
+            <rect x="1094" y="58" width="154" height="74" rx="12" fill="#6d28d9" stroke="#111318" stroke-width="2"/>
+            <text x="1171" y="88" text-anchor="middle" fill="#fff" font-size="15.5" font-weight="900">Claude CLI</text>
+            <text x="1171" y="114" text-anchor="middle" fill="#f2ebff" font-size="13" font-weight="800" class="mono">Opus</text>
+
+            <rect x="1258" y="58" width="154" height="74" rx="12" fill="#1d4ed8" stroke="#111318" stroke-width="2"/>
+            <text x="1335" y="88" text-anchor="middle" fill="#fff" font-size="15.5" font-weight="900">AGY CLI</text>
+            <text x="1335" y="114" text-anchor="middle" fill="#e8f0ff" font-size="12.5" font-weight="800" class="mono">Neon / Hydro</text>
+
+            <rect x="930" y="148" width="482" height="72" rx="12" fill="#fff8dc" stroke="#111318" stroke-width="2"/>
+            <text x="946" y="176" fill="#111318" font-size="14" font-weight="900">原生 JSON Schema 校验 + 退出码合并门禁</text>
+            <text x="946" y="202" fill="#334155" font-size="12" font-weight="800" class="mono">exit 0 通过  |  exit 1 有发现(保留原意见)  |  exit 2 未完成</text>
+
+            <rect x="912" y="256" width="516" height="194" rx="18" fill="#fff0ec" stroke="#ff4d2e" stroke-width="2.2"/>
+            <text x="932" y="288" fill="#ff4d2e" font-size="16" font-weight="900">故障分级冷却与并发即时切换（只因故障切换）</text>
+            <text x="932" y="318" fill="#111318" font-size="13" font-weight="700">• 额度耗尽 60m / 限流 5m / 服务异常 10m（优先读 Retry-After）</text>
+            <text x="932" y="344" fill="#111318" font-size="13" font-weight="700">• 单次超时重试 1 次 → 仍超时冷却 10m 并立即切下一备用模型</text>
+            <text x="932" y="370" fill="#111318" font-size="13" font-weight="700">• 登录失效 (401) → 暂停整家供应商，重登录后手动解除</text>
+            <text x="932" y="398" fill="#ff4d2e" font-size="13.5" font-weight="900">• 审查未通过或安全拒绝 → 原样保留结论，不切换模型规避</text>
+            <text x="932" y="428" fill="#64748b" font-size="12" class="mono">状态落盘 state.json（fcntl 文件锁 + 损坏即 fail-closed）</text>
+
+            <line x1="1170" y1="236" x2="1170" y2="254" stroke="#ff4d2e" stroke-width="2.4" marker-end="url(#tf-c)"/>
+            <path d="M912,350 L876,350 L876,220 L852,220" fill="none" stroke="#ff4d2e" stroke-width="2.4" stroke-dasharray="5 4" marker-end="url(#tf-c)"/>
+
+            <!-- BOTTOM STRIP: Human Control Plane -->
+            <rect x="12" y="472" width="1416" height="72" rx="16" fill="#111318"/>
+            <text x="36" y="514" fill="#ffd43b" font-size="16" font-weight="900">本机实时调控面板</text>
+            <text x="206" y="504" fill="#fff" font-size="13.5" font-weight="700" class="mono">team status / doctor</text>
+            <text x="206" y="526" fill="#94a3b8" font-size="11.5">查开关与无费预演路由</text>
+
+            <text x="456" y="504" fill="#00c888" font-size="13.5" font-weight="700" class="mono">team off / on</text>
+            <text x="456" y="526" fill="#94a3b8" font-size="11.5">全局一键熔断与恢复</text>
+
+            <text x="676" y="504" fill="#ff6b35" font-size="13.5" font-weight="700" class="mono">team disable claude --for 3d</text>
+            <text x="676" y="526" fill="#94a3b8" font-size="11.5">按供应商或单模型定时暂停</text>
+
+            <text x="1032" y="504" fill="#a78bfa" font-size="13.5" font-weight="700" class="mono">TOML 配置关闭 &gt; 本机开关</text>
+            <text x="1032" y="526" fill="#94a3b8" font-size="11.5">全库安全默认值不可越权绕过</text>
+          </svg>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P16: INSIDE TEAM (4 BRIGHT COLOR BLOCKS — NO BLACK SHADOW COLLISION) ==================== -->
+      <section class="slide" data-slide="16" data-theme="light" data-title="team 调度的四项核心可靠性机制">
+        <div class="slide-header an d1">
+          <div>
+            <div class="kicker" style="color:var(--coral);"><span class="kicker-dot" style="background:var(--coral);"></span> 05 · 多模型调度的工程细节</div>
+            <h1 class="h1-slide" style="margin-top:8px;">异构双审、硬退出码与故障隔离机制</h1>
+          </div>
+          <span class="pill solid-ink">9 条角色优先级链</span>
+        </div>
+
+        <div class="grid-2" style="gap:26px; flex:1; margin:24px 0 8px;">
+          <div class="poster-block bg-blue an-pop d1" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div class="mono" style="font-size:15px; font-weight:900; color:var(--yellow-bright);">01 · DEEP 异构双审</div>
+            <div style="font-size:28px; font-weight:900; margin:6px 0;">强制分配两个不同上游模型</div>
+            <div style="font-size:18px; line-height:1.55; opacity:0.95;">
+              高风险变更走 <span class="mono">deep</span>，调度器通过回溯算法去重，确保两位审查员来自不同模型；候选不足直接报未完成，避免同源模型盲区重叠。
+            </div>
+          </div>
+
+          <div class="poster-block bg-mint an-pop d2" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div class="mono" style="font-size:15px; font-weight:900; color:var(--ink);">02 · 原生 SCHEMA + 0 / 1 / 2 门禁</div>
+            <div style="font-size:28px; font-weight:900; margin:6px 0;">任一未完成即退出 2</div>
+            <div style="font-size:18px; line-height:1.55; opacity:0.95;">
+              前置校验 unified diff 完整性，三家 CLI 均强制返回结构化 JSON；<span class="mono">0</span> 通过 / <span class="mono">1</span> 有问题 / <span class="mono">2</span> 未完成，并行取最大值，确保审查不流于形式。
+            </div>
+          </div>
+
+          <div class="poster-block bg-yellow an-pop d3" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div class="mono" style="font-size:15px; font-weight:900; color:var(--coral);">03 · 只因故障切换，不规避缺陷</div>
+            <div style="font-size:28px; font-weight:900; margin:6px 0;">审查不通过绝不换模型重跑</div>
+            <div style="font-size:18px; line-height:1.55;">
+              遇限流、超时或额度耗尽立即切备用并分级冷却 5–60 分钟；但只要模型指出缺陷或拒绝执行，<strong>原样保留审查意见，不换模型绕过</strong>。
+            </div>
+          </div>
+
+          <div class="poster-block bg-violet an-pop d4" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div class="mono" style="font-size:15px; font-weight:900; color:var(--yellow-bright);">04 · 沙盒隔离与防失控</div>
+            <div style="font-size:28px; font-weight:900; margin:6px 0;">空目录 · 强杀 · 防递归</div>
+            <div style="font-size:18px; line-height:1.55; opacity:0.95;">
+              每次调用都在空临时目录执行，超时整组 <span class="mono">SIGKILL</span>；注入环境变量禁止嵌套递归，状态文件损坏直接 fail-closed 停机保护。
+            </div>
+          </div>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- ==================== P17: SWISS EDITORIAL LEDGER SUMMARY (DISTINCT FROM P16 2x2 GRID) ==================== -->
+      <section class="slide theme-white" data-slide="17" data-theme="light" data-title="项目总结：系统、算法与协作的四维闭环">
+        <!-- Subtle architectural vertical accent bar on far left -->
+        <div style="position:absolute; left:0; top:0; bottom:0; width:12px; display:flex; flex-direction:column;">
+          <div style="flex:1; background:var(--blue);"></div>
+          <div style="flex:1; background:var(--mint);"></div>
+          <div style="flex:1; background:var(--violet);"></div>
+          <div style="flex:1; background:var(--yellow-bright);"></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:0.42fr 0.58fr; gap:56px; align-items:center; flex:1; padding:12px 6px 12px 18px;">
+          <!-- Left Editorial Anchor Column -->
+          <div class="an-left d1" style="display:flex; flex-direction:column; justify-content:space-between; height:100%; padding:18px 0;">
+            <div>
+              <div class="kicker" style="color:var(--mint);"><span class="kicker-dot" style="background:var(--mint);"></span> 05 · 总结</div>
+              <h1 style="font-size:52px; font-weight:900; line-height:1.18; letter-spacing:-0.025em; margin-top:20px; color:var(--ink);">
+                把<span style="color:var(--blue);">工程标准</span><br/>立在代码前面，<br/>把<span style="color:var(--mint);">判断依据</span><br/>交给实证
+              </h1>
+            </div>
+
+            <!-- Minimal Swiss Bauhaus Geometric Emblem (pure visual anchor, zero extra text) -->
+            <div style="display:flex; align-items:flex-end; gap:14px; padding-top:28px; border-top:2.5px solid var(--ink);">
+              <div style="width:46px; height:46px; border-radius:12px; background:var(--blue); border:2.5px solid var(--ink);"></div>
+              <div style="width:46px; height:46px; border-radius:50%; background:var(--mint); border:2.5px solid var(--ink);"></div>
+              <div style="width:46px; height:46px; border-radius:12px; background:var(--violet); border:2.5px solid var(--ink); transform:rotate(12deg);"></div>
+              <div style="width:46px; height:46px; border-radius:50%; background:var(--yellow-bright); border:2.5px solid var(--ink);"></div>
+              <div style="flex:1; height:6px; border-radius:3px; background:var(--ink); align-self:center; margin-left:8px;"></div>
+            </div>
+          </div>
+
+          <!-- Right 4 Horizontal Swiss Editorial Rows (No Boxes, Crisp Hairline Dividers) -->
+          <div style="display:flex; flex-direction:column; justify-content:center; border-top:3px solid var(--ink); border-bottom:3px solid var(--ink);">
+            <!-- Row 01 -->
+            <div class="an-right d1" style="display:grid; grid-template-columns:128px 1fr; gap:24px; align-items:start; padding:24px 8px; border-bottom:1.5px solid rgba(17,19,24,0.14);">
+              <div style="display:flex; flex-direction:column; align-items:flex-start; gap:8px;">
+                <span class="mono" style="font-size:34px; font-weight:900; line-height:1; color:var(--blue);">01</span>
+                <span class="pill solid-blue" style="font-size:13px; padding:4px 12px;">工程方法</span>
+              </div>
+              <div>
+                <div style="font-size:22px; font-weight:900; color:var(--ink); line-height:1.3;">从需求规格到设计对齐的完整闭环</div>
+                <div style="font-size:16.5px; color:var(--ink-2); line-height:1.55; margin-top:6px;">
+                  先用 24 条功能需求、手算验证题与 10 实体 ER 模型锁死系统边界，再分四层实现真实 Linux 进程通信与前端可视化，全流程保持设计与实现一致。
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 02 -->
+            <div class="an-right d2" style="display:grid; grid-template-columns:128px 1fr; gap:24px; align-items:start; padding:24px 8px; border-bottom:1.5px solid rgba(17,19,24,0.14);">
+              <div style="display:flex; flex-direction:column; align-items:flex-start; gap:8px;">
+                <span class="mono" style="font-size:34px; font-weight:900; line-height:1; color:var(--mint);">02</span>
+                <span class="pill solid-mint" style="font-size:13px; padding:4px 12px;">算法实证</span>
+              </div>
+              <div>
+                <div style="font-size:22px; font-weight:900; color:var(--ink); line-height:1.3;">在公平、利用率与开销之间拿捏平衡</div>
+                <div style="font-size:16.5px; color:var(--ink-2); line-height:1.55; margin-top:6px;">
+                  以 765 次多种子实验验证 HCFS-Elastic 与 TopoHetero，客观报告 0.7% 存盘代价与异构硬件瓶颈，并依据消融结果主动删除无净收益模块。
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 03 -->
+            <div class="an-right d3" style="display:grid; grid-template-columns:128px 1fr; gap:24px; align-items:start; padding:24px 8px; border-bottom:1.5px solid rgba(17,19,24,0.14);">
+              <div style="display:flex; flex-direction:column; align-items:flex-start; gap:8px;">
+                <span class="mono" style="font-size:34px; font-weight:900; line-height:1; color:var(--violet);">03</span>
+                <span class="pill solid-violet" style="font-size:13px; padding:4px 12px;">AI 约束</span>
+              </div>
+              <div>
+                <div style="font-size:22px; font-weight:900; color:var(--ink); line-height:1.3;">把质量要求写成机器可执行的门禁</div>
+                <div style="font-size:16.5px; color:var(--ink-2); line-height:1.55; margin-top:6px;">
+                  通过静态知识库路由、草稿隔离、六项高危硬停门与三锚点证据契约，让 AI 的每一次改动都有据可查、可复跑、可回滚。
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 04 -->
+            <div class="an-right d4" style="display:grid; grid-template-columns:128px 1fr; gap:24px; align-items:start; padding:24px 8px;">
+              <div style="display:flex; flex-direction:column; align-items:flex-start; gap:8px;">
+                <span class="mono" style="font-size:34px; font-weight:900; line-height:1; color:#d99700;">04</span>
+                <span class="pill solid-yellow" style="font-size:13px; padding:4px 12px;">多 Agent 协同</span>
+              </div>
+              <div>
+                <div style="font-size:22px; font-weight:900; color:var(--ink); line-height:1.3;">单主控统筹 + 跨模型异构双审</div>
+                <div style="font-size:16.5px; color:var(--ink-2); line-height:1.55; margin-top:6px;">
+                  主代理唯一负责代码落盘与实测，team CLI 调度三家五个模型独立审查与故障切换，以结构化 Schema 与退出码门禁守住交付质量。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== P18: FINALE & Q&A ==================== -->
+      <section class="slide" data-slide="18" data-theme="light" data-title="致谢与现场提问">
+        <div class="geo geo-float" style="left:-70px; top:-70px; width:290px; height:290px; border-radius:50%; background:var(--blue); border:3px solid var(--ink);"></div>
+        <div class="geo geo-float-slow" style="right:-60px; bottom:-60px; width:330px; height:330px; border-radius:50%; background:var(--yellow-bright); border:3px solid var(--ink);"></div>
+        <div class="geo" style="right:210px; top:96px; width:110px; height:110px; border-radius:26px; background:var(--mint); border:3px solid var(--ink); transform:rotate(18deg);"></div>
+        <div class="geo" style="left:190px; bottom:105px; width:96px; height:96px; border-radius:50%; background:var(--coral); border:3px solid var(--ink);"></div>
+
+        <div></div>
+
+        <div style="text-align:center; max-width:1040px; margin:0 auto;">
+          <div class="an d1"><span class="pill solid-ink">智能软件工程 · 项目答辩</span></div>
+          <h1 class="h1-hero an d2" style="margin:26px 0 28px;">Flow<span style="color:var(--blue);">Scape</span></h1>
+          <p class="an d3" style="font-size:48px; font-weight:900; letter-spacing:0.16em; color:var(--ink);">
+            谢谢大家
+          </p>
+        </div>
+
+        <div></div>
+      </section>
+
+      <!-- Minimal Stage Progress Thread & Subtle Page Counter -->
+      <div class="stage-progress" id="stage-progress"></div>
+      <div class="slide-num on-light" id="slide-num">01 / 18</div>
+    </main>
+  </div>
+
+  <!-- Hidden Rehearsal Grid (opens only when pressing G) -->
+  <div class="rehearsal-grid" id="rehearsal-grid" aria-hidden="true">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="font-size:24px; font-weight:800;">排练跳转总览（按 Esc 关闭）</h2>
+      <span class="mono" style="opacity:0.7;">18 SLIDES</span>
+    </div>
+    <div class="rg-cards" id="rg-cards"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

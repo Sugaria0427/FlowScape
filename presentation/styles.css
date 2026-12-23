@@ -1,0 +1,603 @@
+/* ==========================================================================
+   FlowScape — Bright Dopamine × Swiss Graphic Keynote
+   Pure 16:9 Stage Canvas · Zero Website Chrome · Projector-Crisp Contrast
+   ========================================================================== */
+
+:root {
+  /* Bright Swiss Paper & Ink */
+  --paper: #faf7f2;
+  --white: #ffffff;
+  --ink: #111318;
+  --ink-2: #3b4252;
+  --ink-3: #646d7e;
+  --hairline: rgba(17, 19, 24, 0.12);
+
+  /* High-Saturation Dopamine Palette */
+  --blue: #1d4ed8;
+  --blue-bright: #2563eb;
+  --blue-tint: #e8f0ff;
+
+  --coral: #ff4d2e;
+  --coral-tint: #fff0ec;
+
+  --mint: #00b377;
+  --mint-bright: #00c888;
+  --mint-tint: #e5faf2;
+
+  --yellow: #ffb800;
+  --yellow-bright: #ffd43b;
+  --yellow-tint: #fff8dc;
+
+  --violet: #6d28d9;
+  --violet-bright: #8b5cf6;
+  --violet-tint: #f2ebff;
+
+  --pink: #ec4899;
+
+  --font-display: "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Maple Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #ede8df;
+  font-family: var(--font-display);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ================= Pure 16:9 Auto-Scaled Stage ================= */
+
+.stage-viewport {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #ede8df;
+}
+
+.deck {
+  position: relative;
+  width: 1600px;
+  height: 900px;
+  transform-origin: center center;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 24px 72px rgba(17, 19, 24, 0.14);
+}
+
+/* ================= Slide Base & Swiss Paper Texture ================= */
+
+.slide {
+  position: absolute;
+  inset: 0;
+  width: 1600px;
+  height: 900px;
+  padding: 64px 80px 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--paper);
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(70px, 0, 0) scale(0.985);
+  transition:
+    opacity 0.52s var(--ease-expo),
+    transform 0.62s var(--ease-expo),
+    visibility 0s linear 0.62s;
+}
+
+.slide::before {
+  /* Subtle Swiss poster architectural grid */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(17, 19, 24, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 19, 24, 0.035) 1px, transparent 1px);
+  background-size: 80px 80px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.slide > * {
+  position: relative;
+  z-index: 2;
+}
+
+.slide.prev {
+  transform: translate3d(-70px, 0, 0) scale(0.985);
+}
+
+.slide.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 0.52s var(--ease-expo),
+    transform 0.62s var(--ease-expo),
+    visibility 0s linear 0s;
+}
+
+/* Full-Bleed Dopamine Color Themes for Section Rhythm */
+.slide.theme-white {
+  background: var(--white);
+}
+
+.slide.theme-blue {
+  background: linear-gradient(135deg, #173ec6 0%, #2563eb 62%, #1d4ed8 100%);
+  color: #ffffff;
+}
+
+.slide.theme-blue::before {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+}
+
+.slide.theme-coral {
+  background: linear-gradient(135deg, #f03d1f 0%, #ff5436 58%, #ff6b35 100%);
+  color: #ffffff;
+}
+
+.slide.theme-coral::before {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+}
+
+.slide.theme-violet {
+  background: linear-gradient(135deg, #5b21b6 0%, #7c3aed 58%, #6d28d9 100%);
+  color: #ffffff;
+}
+
+.slide.theme-violet::before {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+}
+
+.slide.theme-ink {
+  background: #10131a;
+  color: #ffffff;
+}
+
+.slide.theme-ink::before {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+}
+
+/* ================= Staggered Kinetic Entrance Animations ================= */
+
+.slide .an {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0);
+  transition: opacity 0.6s var(--ease-expo), transform 0.72s var(--ease-expo);
+}
+
+.slide .an-pop {
+  opacity: 0;
+  transform: scale(0.9) translate3d(0, 18px, 0);
+  transition: opacity 0.55s var(--ease-expo), transform 0.7s var(--ease-spring);
+}
+
+.slide .an-left {
+  opacity: 0;
+  transform: translate3d(-40px, 0, 0);
+  transition: opacity 0.6s var(--ease-expo), transform 0.72s var(--ease-expo);
+}
+
+.slide .an-right {
+  opacity: 0;
+  transform: translate3d(40px, 0, 0);
+  transition: opacity 0.6s var(--ease-expo), transform 0.72s var(--ease-expo);
+}
+
+.slide.active .an,
+.slide.active .an-pop,
+.slide.active .an-left,
+.slide.active .an-right {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.d1 { transition-delay: 0.06s !important; }
+.d2 { transition-delay: 0.14s !important; }
+.d3 { transition-delay: 0.22s !important; }
+.d4 { transition-delay: 0.30s !important; }
+.d5 { transition-delay: 0.38s !important; }
+.d6 { transition-delay: 0.46s !important; }
+
+/* Decorative Floating Geometric Motifs (Bauhaus / Swiss Motion) */
+.geo {
+  position: absolute !important;
+  pointer-events: none;
+  z-index: 1 !important;
+}
+
+.geo-float {
+  animation: geoFloat 8s ease-in-out infinite alternate;
+}
+
+.geo-float-slow {
+  animation: geoFloat 12s ease-in-out infinite alternate-reverse;
+}
+
+.geo-spin {
+  animation: geoSpin 28s linear infinite;
+}
+
+@keyframes geoFloat {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(14px, -18px, 0) rotate(6deg); }
+}
+
+@keyframes geoSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dashFlow {
+  to { stroke-dashoffset: -36; }
+}
+
+.svg-flow {
+  stroke-dasharray: 10 8;
+  animation: dashFlow 1.4s linear infinite;
+}
+
+@keyframes barGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.slide.active .bar-anim {
+  transform-origin: left center;
+  animation: barGrow 0.9s var(--ease-expo) both;
+}
+
+/* ================= Minimal Invisible Stage Indicators ================= */
+
+.stage-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  width: 0%;
+  z-index: 40;
+  background: linear-gradient(90deg, var(--blue), var(--mint), var(--yellow), var(--coral), var(--violet));
+  transition: width 0.5s var(--ease-expo);
+}
+
+.slide-num {
+  position: absolute;
+  right: 36px;
+  bottom: 20px;
+  z-index: 35;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  transition: color 0.35s ease;
+}
+
+.slide-num.on-dark {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.slide-num.on-light {
+  color: rgba(17, 19, 24, 0.45) !important;
+}
+
+/* ================= Swiss Editorial Typography ================= */
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.kicker-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.h1-hero {
+  font-size: 118px;
+  font-weight: 900;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+
+.h1-slide {
+  font-size: 56px;
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.h1-divider {
+  font-size: 76px;
+  font-weight: 900;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.h2-title {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  font-size: 24px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.big-num {
+  font-family: var(--font-mono);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ================= Swiss Graphic Blocks (Clean, Tactile, Bold) ================= */
+
+.poster-block {
+  border-radius: 24px;
+  padding: 32px 34px;
+  border: 2.5px solid var(--ink);
+  box-shadow: 8px 8px 0 var(--ink);
+  background: var(--white);
+}
+
+.poster-block.flat {
+  border: 2px solid rgba(17, 19, 24, 0.12);
+  box-shadow: 0 18px 44px rgba(17, 19, 24, 0.06);
+}
+
+.poster-block.bg-blue { background: var(--blue); color: #fff; border-color: var(--ink); }
+.poster-block.bg-coral { background: var(--coral); color: #fff; border-color: var(--ink); }
+.poster-block.bg-mint { background: var(--mint); color: #fff; border-color: var(--ink); }
+.poster-block.bg-yellow { background: var(--yellow-bright); color: var(--ink); border-color: var(--ink); }
+.poster-block.bg-violet { background: var(--violet); color: #fff; border-color: var(--ink); }
+.poster-block.bg-ink { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+.poster-block.tint-blue { background: var(--blue-tint); border-color: var(--blue); box-shadow: 7px 7px 0 var(--blue); }
+.poster-block.tint-coral { background: var(--coral-tint); border-color: var(--coral); box-shadow: 7px 7px 0 var(--coral); }
+.poster-block.tint-mint { background: var(--mint-tint); border-color: var(--mint); box-shadow: 7px 7px 0 var(--mint); }
+.poster-block.tint-yellow { background: var(--yellow-tint); border-color: #d99700; box-shadow: 7px 7px 0 var(--yellow); }
+.poster-block.tint-violet { background: var(--violet-tint); border-color: var(--violet); box-shadow: 7px 7px 0 var(--violet); }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 800;
+  border: 2px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pill.solid-blue { background: var(--blue); color: #fff; border-color: var(--blue); }
+.pill.solid-coral { background: var(--coral); color: #fff; border-color: var(--coral); }
+.pill.solid-mint { background: var(--mint); color: #fff; border-color: var(--mint); }
+.pill.solid-yellow { background: var(--yellow-bright); color: var(--ink); border-color: var(--ink); }
+.pill.solid-violet { background: var(--violet); color: #fff; border-color: var(--violet); }
+.pill.solid-ink { background: var(--ink); color: #fff; border-color: var(--ink); }
+.pill.ghost-white { background: rgba(255, 255, 255, 0.16); color: #fff; border-color: rgba(255, 255, 255, 0.45); }
+
+/* ================= Layout Helpers ================= */
+
+.row { display: flex; align-items: center; gap: 28px; }
+.row-stretch { display: flex; align-items: stretch; gap: 28px; }
+.col { display: flex; flex-direction: column; gap: 20px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+.grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; }
+.flex-1 { flex: 1; }
+
+.slide-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+/* ================= Slide-Specific Craft ================= */
+
+/* P1 Cover: 40-GPU Swiss Bauhaus Color Strip */
+.gpu-mosaic {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 10px;
+}
+
+.gpu-tile {
+  height: 44px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.4s var(--ease-expo), transform 0.55s var(--ease-spring);
+}
+
+.slide.active .gpu-tile.lit {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* P3 Video Stage (Light Swiss Frame) */
+.cinema-frame {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  box-shadow: 10px 10px 0 var(--blue);
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cinema-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* P12 Real Screenshots Collage */
+.shot-frame {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2.5px solid var(--ink);
+  box-shadow: 10px 10px 0 var(--ink);
+  background: #0b101b;
+}
+
+.shot-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* P17 Contrast Rows */
+.shift-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 72px 1.25fr;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 26px;
+  border-radius: 18px;
+  background: var(--white);
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+/* Hidden Rehearsal Grid (triggered only by G key — never clutters stage) */
+.rehearsal-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(17, 19, 24, 0.94);
+  backdrop-filter: blur(12px);
+  display: none;
+  flex-direction: column;
+  padding: 36px 48px;
+  overflow-y: auto;
+  color: #fff;
+}
+
+.rehearsal-grid.open {
+  display: flex;
+}
+
+.rg-cards {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.rg-card {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 16px;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-display);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.rg-card:hover,
+.rg-card.current {
+  border-color: var(--yellow-bright);
+  transform: translateY(-3px);
+  background: rgba(255, 212, 59, 0.16);
+}
+
+/* Instant settled mode for first-frame load or print/screenshot */
+.deck.instant .slide,
+.deck.instant .slide-num,
+.deck.instant .an,
+.deck.instant .an-pop,
+.deck.instant .an-left,
+.deck.instant .an-right,
+.deck.instant .gpu-tile,
+.deck.instant .bar-anim {
+  transition: none !important;
+  animation: none !important;
+}
+
+.deck.instant .slide.active .gpu-tile {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+}
+
+.swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  border: 1.5px solid var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-float,
+  .geo-float-slow,
+  .geo-spin,
+  .svg-flow {
+    animation: none !important;
+  }
+}
